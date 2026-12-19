@@ -1,4 +1,4 @@
-; Inno Setup 6 Script — Medical Diet Calculator Professional (Windows 10 / 11 x64)
+; Inno Setup 6 Script - Medical Diet Calculator Professional (Windows 10 / 11 x64)
 ; Zero Electron required. Bundles Node.js 22 runtime, pure JS server bundle, minimal runtime node_modules,
 ; and preserves patient SQLite data safely across upgrades and uninstalls.
 

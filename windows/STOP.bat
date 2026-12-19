@@ -1,6 +1,5 @@
 @echo off
-chcp 65001 >nul
-title Medical Diet Calculator Professional — Stop Server
+title Medical Diet Calculator Professional - Stop Server
 setlocal enabledelayedexpansion
 
 if not defined PORT set "PORT=3000"

@@ -32,7 +32,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path "$stage\windows\runtime", "$stage\dist", "$stage\docs", "windows\dist_installer" | Out-Null
 
           Copy-Item -Recurse -Force "dist\*" "$stage\dist\"
-          Copy-Item -Force "windows\START.bat","windows\STOP.bat","windows\BACKUP.bat","windows\RESTORE.bat","windows\README_WINDOWS.md" "$stage\windows\"
+          Copy-Item -Force "windows\START.bat","windows\STOP.bat","windows\BACKUP.bat","windows\RESTORE.bat","windows\backup.mjs","windows\README_WINDOWS.md" "$stage\windows\"
           if (Test-Path "docs") { Copy-Item -Recurse -Force "docs\*" "$stage\docs\" }
           if (Test-Path ".env.example") { Copy-Item -Force ".env.example" "$stage\.env.example" }
 
@@ -69,6 +69,7 @@ jobs:
             "$stage\windows\STOP.bat",
             "$stage\windows\BACKUP.bat",
             "$stage\windows\RESTORE.bat",
+            "$stage\windows\backup.mjs",
             "$stage\windows\README_WINDOWS.md",
             "$stage\node_modules\express\package.json",
             "$stage\node_modules\zod\package.json"

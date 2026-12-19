@@ -1,25 +1,25 @@
 @echo off
-chcp 65001 >nul
-title Medical Diet Calculator Professional — Launcher
+title Medical Diet Calculator Professional - Launcher
 setlocal enabledelayedexpansion
-cd /d "%~dp0\.."
+for %%I in ("%~dp0..") do set "APP_ROOT=%%~fI"
+cd /d "%APP_ROOT%"
 
 set "NODE_ENV=production"
 if not defined PORT set "PORT=3000"
 
-rem Optional user override file: windows\port.txt (single line containing port number)
+rem Optional user override file: windows\port.txt
 if exist "%~dp0port.txt" (
   set /p PORT=<"%~dp0port.txt"
   set "PORT=!PORT: =!"
 )
 
-rem Use persistent AppData folder when installed, or local .\data folder in Portable mode
+rem Use persistent AppData folder when installed, or local data folder in Portable mode
 if exist "%~dp0.installed" (
   set "DATA_DIR=%LOCALAPPDATA%\MedicalDietCalculatorPro\data"
   set "BACKUP_DIR=%LOCALAPPDATA%\MedicalDietCalculatorPro\backups"
 ) else (
-  set "DATA_DIR=%CD%\data"
-  set "BACKUP_DIR=%CD%\backups"
+  set "DATA_DIR=%APP_ROOT%\data"
+  set "BACKUP_DIR=%APP_ROOT%\backups"
 )
 
 if not exist "%DATA_DIR%" mkdir "%DATA_DIR%"
@@ -34,38 +34,86 @@ if %errorlevel%==0 (
   goto :OPEN_APP
 )
 
-rem Prefer bundled portable Node.js runtime if present
+rem If launched from source folder before building dist, build automatically if Node and npm exist
+if not exist "dist\index.html" goto :CHECK_SOURCE_BUILD
+if not exist "dist\server.mjs" (
+  if exist "package.json" if exist "server.ts" goto :CHECK_SOURCE_BUILD
+)
+goto :RESOLVE_NODE
+
+:CHECK_SOURCE_BUILD
+if not exist "package.json" goto :MISSING_DIST
+if not exist "server.ts" goto :MISSING_DIST
+
+if exist "%ProgramFiles%\nodejs\node.exe" set "PATH=%ProgramFiles%\nodejs;%PATH%"
+if exist "%ProgramFiles(x86)%\nodejs\node.exe" set "PATH=%ProgramFiles(x86)%\nodejs;%PATH%"
+if exist "%LOCALAPPDATA%\Programs\nodejs\node.exe" set "PATH=%LOCALAPPDATA%\Programs\nodejs;%PATH%"
+
+where node >nul 2>nul
+if errorlevel 1 goto :MISSING_NODE_FOR_BUILD
+where npm >nul 2>nul
+if errorlevel 1 goto :MISSING_NODE_FOR_BUILD
+
+echo First run from source folder detected. Building application files...
+if not exist "node_modules\vite" (
+  echo Installing dependencies...
+  call npm install --no-audit --no-fund
+  if errorlevel 1 goto :BUILD_FAILED
+)
+echo Building frontend and server bundle...
+call npm run build:all
+if errorlevel 1 goto :BUILD_FAILED
+if exist "dist\index.html" goto :RESOLVE_NODE
+
+:BUILD_FAILED
+echo.
+echo [ERROR] Automatic build failed. Please run windows\BUILD_EXE.bat to see full details.
+if not defined CI pause
+exit /b 1
+
+:MISSING_NODE_FOR_BUILD
+echo.
+echo [ERROR] dist\index.html is missing because the app has not been built yet.
+echo Install Node.js 22 LTS from https://nodejs.org/ and run windows\BUILD_EXE.bat first.
+echo Or install using the packaged Setup EXE / Portable ZIP.
+if not defined CI pause
+exit /b 1
+
+:MISSING_DIST
+echo.
+echo [ERROR] Missing dist\index.html. The application package is incomplete.
+echo Please reinstall using the Setup EXE or extract the full Portable ZIP archive.
+if not defined CI pause
+exit /b 1
+
+:RESOLVE_NODE
 if exist "%~dp0runtime\node.exe" (
   set "NODE_BIN=%~dp0runtime\node.exe"
-) else (
-  where node >nul 2>nul
-  if errorlevel 1 (
-    echo [ERROR] Bundled runtime\node.exe was not found and Node.js is not installed on this PC.
-    echo Please reinstall using the Setup EXE or extract the complete Portable ZIP archive.
-    pause
-    exit /b 1
-  )
-  set "NODE_BIN=node"
+  goto :NODE_READY
 )
+if exist "%ProgramFiles%\nodejs\node.exe" set "PATH=%ProgramFiles%\nodejs;%PATH%"
+if exist "%ProgramFiles(x86)%\nodejs\node.exe" set "PATH=%ProgramFiles(x86)%\nodejs;%PATH%"
+if exist "%LOCALAPPDATA%\Programs\nodejs\node.exe" set "PATH=%LOCALAPPDATA%\Programs\nodejs;%PATH%"
+where node >nul 2>nul
+if errorlevel 1 (
+  echo [ERROR] Bundled runtime\node.exe was not found and Node.js is not installed on this PC.
+  echo Please reinstall using the Setup EXE or install Node.js 22 LTS from https://nodejs.org/.
+  if not defined CI pause
+  exit /b 1
+)
+set "NODE_BIN=node"
 
-rem Prefer compiled pure JS server bundle; fallback to server.ts
+:NODE_READY
 if exist "dist\server.mjs" (
   set "SERVER_ENTRY=dist\server.mjs"
 ) else (
   set "SERVER_ENTRY=server.ts"
 )
 
-if not exist "dist\index.html" (
-  echo [ERROR] Missing dist\index.html. The application package is incomplete.
-  pause
-  exit /b 1
-)
-
 echo [%DATE% %TIME%] Starting server on port %PORT%... > "%LOG_FILE%"
 echo Starting Medical Diet Calculator Professional on http://localhost:%PORT% ...
 start "MDCP_SERVER" /min cmd /c ""%NODE_BIN%" --no-warnings "%SERVER_ENTRY%" >> "%LOG_FILE%" 2>&1"
 
-rem Wait up to 20 seconds for /api/health to respond
 set "READY=0"
 for /l %%I in (1,1,20) do (
   powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:%PORT%/api/health' -TimeoutSec 1; if ($r.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>nul
@@ -80,16 +128,15 @@ for /l %%I in (1,1,20) do (
 if "%READY%"=="0" (
   echo.
   echo [ERROR] Server did not start within 20 seconds.
-  echo Check log details below (%LOG_FILE%):
+  echo Log file: %LOG_FILE%
   echo ------------------------------------------------------------
   type "%LOG_FILE%"
   echo ------------------------------------------------------------
-  pause
+  if not defined CI pause
   exit /b 1
 )
 
 :OPEN_APP
-rem Launch via Microsoft Edge App Mode (WebView2-based window, no Electron) or default browser
 set "EDGE_EXE="
 if exist "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" set "EDGE_EXE=%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"
 if not defined EDGE_EXE if exist "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" set "EDGE_EXE=%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"

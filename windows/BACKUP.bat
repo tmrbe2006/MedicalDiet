@@ -1,15 +1,15 @@
 @echo off
-chcp 65001 >nul
-title Medical Diet Calculator Professional — Backup SQLite Database
+title Medical Diet Calculator Professional - Backup SQLite Database
 setlocal
-cd /d "%~dp0\.."
+for %%I in ("%~dp0..") do set "APP_ROOT=%%~fI"
+cd /d "%APP_ROOT%"
 
 if exist "%~dp0.installed" (
   set "DATA_DIR=%LOCALAPPDATA%\MedicalDietCalculatorPro\data"
   set "BACKUP_DIR=%LOCALAPPDATA%\MedicalDietCalculatorPro\backups"
 ) else (
-  set "DATA_DIR=%CD%\data"
-  set "BACKUP_DIR=%CD%\backups"
+  set "DATA_DIR=%APP_ROOT%\data"
+  set "BACKUP_DIR=%APP_ROOT%\backups"
 )
 
 if not exist "%BACKUP_DIR%" mkdir "%BACKUP_DIR%"
@@ -24,16 +24,15 @@ if not exist "%SRC%" (
   exit /b 1
 )
 
-rem Prefer bundled Node.js SQLite VACUUM INTO for a consistent live backup (WAL-safe)
 if exist "%~dp0runtime\node.exe" (
   set "NODE_BIN=%~dp0runtime\node.exe"
 ) else (
   set "NODE_BIN=node"
 )
 
-set "SRC_DB=%SRC%"
-set "DST_DB=%DST%"
-"%NODE_BIN%" --no-warnings --input-type=module -e "import { DatabaseSync } from 'node:sqlite'; const db = new DatabaseSync(process.env.SRC_DB); const target = process.env.DST_DB.replace(/'/g, \"''\"); db.exec(\"VACUUM INTO '\" + target + \"'\"); db.close();" 2>nul
+if exist "%~dp0backup.mjs" (
+  "%NODE_BIN%" --no-warnings "%~dp0backup.mjs" "%SRC%" "%DST%"
+)
 
 if not exist "%DST%" (
   copy /y "%SRC%" "%DST%" >nul
