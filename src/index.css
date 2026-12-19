@@ -97,7 +97,7 @@
   background: rgba(100, 116, 139, 0.55);
 }
 
-/* A4 Print Stylesheet for Reports & Every Screen */
+/* A4 Print Stylesheet for Reports & Every Screen — Pure White Background, Zero Buttons */
 @media print {
   @page {
     size: A4 portrait;
@@ -110,32 +110,129 @@
   .print-landscape {
     page: mdcp-landscape;
   }
-  * {
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-  }
-  html, body {
+
+  /* Override all skin & dark-mode variables to clean print white/ink */
+  :root,
+  .dark,
+  html,
+  body {
+    --skin-sidebar: #ffffff !important;
+    --skin-sidebar-border: #cbd5e1 !important;
+    --skin-canvas: #ffffff !important;
+    --skin-surface: #ffffff !important;
+    --skin-surface-alt: #ffffff !important;
+    --skin-border: #cbd5e1 !important;
+    --skin-text: #0f172a !important;
+    --skin-text-muted: #334155 !important;
+    --skin-text-subtle: #475569 !important;
+    --skin-accent-soft: #ffffff !important;
     background: #ffffff !important;
+    background-color: #ffffff !important;
     color: #0f172a !important;
   }
-  .no-print {
+
+  /* Force white background on all structural containers, tables, forms & reports */
+  main,
+  section,
+  article,
+  header,
+  footer,
+  aside,
+  form,
+  div,
+  table,
+  thead,
+  tbody,
+  tfoot,
+  tr,
+  th,
+  td,
+  input,
+  select,
+  textarea,
+  .print-area,
+  .print-white-band,
+  [class*="skin-bg-"],
+  [class*="bg-"] {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+
+  /* Ensure crisp dark readable text everywhere (including former dark-mode & solid band text) */
+  h1, h2, h3, h4, h5, h6, p, span, div, label, td, th, li, strong, small, code, pre, input, select, textarea,
+  .print-white-band,
+  .print-white-band *,
+  [class*="skin-text"],
+  [class*="text-white"],
+  [class*="text-slate-"] {
+    color: #0f172a !important;
+  }
+
+  /* Keep semantic clinical status labels legible on white paper */
+  .text-red-700, .dark\:text-red-400, .text-rose-700, .text-rose-600 {
+    color: #991b1b !important;
+  }
+  .text-amber-700, .dark\:text-amber-400, .text-amber-800, .dark\:text-amber-300 {
+    color: #92400e !important;
+  }
+  .text-emerald-700, .dark\:text-emerald-400, .text-emerald-800, .dark\:text-emerald-300 {
+    color: #065f46 !important;
+  }
+
+  /* Hide ALL interactive buttons, action triggers, and .no-print chrome from preview */
+  button,
+  [role="button"],
+  input[type="button"],
+  input[type="submit"],
+  input[type="reset"],
+  input[type="file"],
+  .no-print,
+  .print-hide-col {
     display: none !important;
   }
+
   .print-only {
     display: block !important;
   }
+
   .print-area {
-    box-shadow: none !important;
     border: none !important;
     padding: 0 !important;
     margin: 0 !important;
-    background: #ffffff !important;
-    color: #0f172a !important;
     width: 100% !important;
     max-width: 100% !important;
   }
+
+  /* Clean white report header band with thin dark border */
+  .print-white-band {
+    border: 1.5px solid #0f172a !important;
+    border-radius: 6px !important;
+  }
+  .print-white-band * {
+    border-color: #cbd5e1 !important;
+  }
+
+  /* Clean printed form fields */
+  input, select, textarea {
+    border: 1px solid #cbd5e1 !important;
+    appearance: none !important;
+    -webkit-appearance: none !important;
+  }
+
+  /* Crisp tables with repeating headers across pages */
   table {
+    border-collapse: collapse !important;
     page-break-inside: auto;
+  }
+  th, td {
+    border-color: #cbd5e1 !important;
+  }
+  thead th {
+    border-bottom: 1.5px solid #334155 !important;
+    font-weight: 700 !important;
   }
   tr, .break-inside-avoid {
     page-break-inside: avoid;
@@ -143,6 +240,12 @@
   }
   thead {
     display: table-header-group;
+  }
+
+  /* Preserve Recharts SVG data visualization clarity without forcing colored HTML backgrounds */
+  .recharts-wrapper,
+  .recharts-surface {
+    background: #ffffff !important;
   }
 }
 

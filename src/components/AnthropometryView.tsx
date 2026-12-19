@@ -10,7 +10,7 @@ import {
   ReferenceDot,
   Legend,
 } from 'recharts';
-import { Save, AlertTriangle, Activity } from 'lucide-react';
+import { Save, AlertTriangle, Activity, Plus } from 'lucide-react';
 import type { Lang } from '../../shared/i18n.ts';
 import type { PatientRecord } from '../types.ts';
 import {
@@ -22,6 +22,7 @@ import {
   calculateExtendedAnthropometry,
   type ExtendedMetric,
 } from '../../shared/clinicalExtras.ts';
+import { CustomEquationsPanel } from './CustomEquationsPanel.tsx';
 import { apiFetch } from '../api.ts';
 
 interface AnthropometryViewProps {
@@ -49,6 +50,7 @@ export const AnthropometryView: React.FC<AnthropometryViewProps> = ({
   const [prevWeightKg, setPrevWeightKg] = useState<string>('');
   const [daysSince, setDaysSince] = useState<string>('30');
   const [savedMsg, setSavedMsg] = useState('');
+  const [openEqSignal, setOpenEqSignal] = useState(0);
 
   useEffect(() => {
     if (selectedPatient) {
@@ -150,16 +152,29 @@ export const AnthropometryView: React.FC<AnthropometryViewProps> = ({
                 : lang === 'ar' ? 'أدخل القيم يدوياً أو اختر مريضاً من الشريط العلوي' : 'Enter measurements or pick a patient from the top bar'}
             </p>
           </div>
-          {selectedPatient && (
+          <div className="no-print flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={saveToPatient}
-              className="no-print inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md skin-accent-bg cursor-pointer"
+              onClick={() => {
+                setOpenEqSignal((n) => n + 1);
+                document.getElementById('equations-by-me-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border skin-accent-border skin-accent-text hover:opacity-80 cursor-pointer"
             >
-              <Save className="w-3.5 h-3.5" />
-              {lang === 'ar' ? 'حفظ في ملف المريض' : 'Save to Patient Chart'}
+              <Plus className="w-3.5 h-3.5" />
+              {lang === 'ar' ? 'إضافة معادلة بواسطتي' : 'Add Equation by Me'}
             </button>
-          )}
+            {selectedPatient && (
+              <button
+                type="button"
+                onClick={saveToPatient}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md skin-accent-bg cursor-pointer"
+              >
+                <Save className="w-3.5 h-3.5" />
+                {lang === 'ar' ? 'حفظ في ملف المريض' : 'Save to Patient Chart'}
+              </button>
+            )}
+          </div>
         </div>
         {savedMsg && <div className="text-xs text-emerald-700 dark:text-emerald-400 font-medium">{savedMsg}</div>}
 
@@ -332,6 +347,28 @@ export const AnthropometryView: React.FC<AnthropometryViewProps> = ({
             </tbody>
           </table>
         </div>
+      </div>
+
+      {/* Equations by Me (معادلات بواسطتي) */}
+      <div id="equations-by-me-section">
+        <CustomEquationsPanel
+          lang={lang}
+          openCreateSignal={openEqSignal}
+          compactTable
+          defaultCategory={lang === 'ar' ? 'معادلات بواسطتي' : 'Equations by Me'}
+          presetValues={{
+            weight: Number(weightKg) || undefined,
+            height: Number(heightCm) || undefined,
+            age: Number(ageYears) || undefined,
+            waist: waistCm ? Number(waistCm) : undefined,
+            hip: hipCm ? Number(hipCm) : undefined,
+            neck: neckCm ? Number(neckCm) : undefined,
+            wrist: wristCm ? Number(wristCm) : undefined,
+            muac: muacCm ? Number(muacCm) : undefined,
+            tsf: tricepsSkinfoldMm ? Number(tricepsSkinfoldMm) : undefined,
+            bodyfat: bodyFatPct ? Number(bodyFatPct) : (result.estimatedBodyFatUsNavy.value ?? undefined),
+          }}
+        />
       </div>
 
       {/* WHO Pediatric Growth Chart (Rendered for Ages 5–19) */}

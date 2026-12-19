@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ResponsiveContainer,
   BarChart,
@@ -9,7 +9,7 @@ import {
   Tooltip,
   Cell,
 } from 'recharts';
-import { AlertTriangle, CheckCircle2, ArrowRight, Calculator, Plus, Pencil, Trash2, Stethoscope, Sigma, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ArrowRight, Calculator, Stethoscope, Sigma } from 'lucide-react';
 import type { Lang } from '../../shared/i18n.ts';
 import type { PatientRecord, NavSection } from '../types.ts';
 import {
@@ -20,71 +20,13 @@ import {
   type EnergyEquationId,
 } from '../../shared/clinicalEngine.ts';
 import { calculateClinicalIndices, type ExtendedMetric } from '../../shared/clinicalExtras.ts';
-import {
-  evaluateSafeFormula,
-  extractFormulaVariables,
-  type FormulaVariable,
-} from '../../shared/safeFormula.ts';
-import { apiFetch } from '../api.ts';
-
-interface BackendRange {
-  labelAr: string;
-  labelEn: string;
-  min: number | null;
-  max: number | null;
-  color: 'emerald' | 'amber' | 'rose' | 'sky';
-}
-
-interface SavedCustomEquation {
-  id: string;
-  nameAr: string;
-  nameEn: string;
-  category: string;
-  descriptionAr: string;
-  descriptionEn: string;
-  formula: string;
-  unit: string;
-  reference: string;
-  variables: FormulaVariable[];
-  ranges: BackendRange[];
-  createdAt?: string;
-}
+import { CustomEquationsPanel } from './CustomEquationsPanel.tsx';
 
 interface EnergyCalcViewProps {
   lang: Lang;
   selectedPatient: PatientRecord | null;
   onApplyTargetKcal: (kcal: number, nextNav: NavSection) => void;
 }
-
-function matchRange(value: number | null, ranges: BackendRange[]): BackendRange | null {
-  if (value === null || !Array.isArray(ranges)) return null;
-  for (const r of ranges) {
-    const minOk = r.min === null || r.min === undefined || value >= r.min;
-    const maxOk = r.max === null || r.max === undefined || value <= r.max;
-    if (minOk && maxOk) return r;
-  }
-  return null;
-}
-
-const RANGE_COLORS: Record<BackendRange['color'], string> = {
-  emerald: 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800',
-  amber: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800',
-  rose: 'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800',
-  sky: 'bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800',
-};
-
-const EMPTY_EQ_FORM = {
-  nameAr: '',
-  nameEn: '',
-  category: 'Clinical Nutrition',
-  descriptionAr: '',
-  descriptionEn: '',
-  formula: 'weight / ((height / 100) ^ 2)',
-  unit: 'kg/m²',
-  reference: '',
-  variables: [] as FormulaVariable[],
-  ranges: [] as BackendRange[],
-};
 
 export const EnergyCalcView: React.FC<EnergyCalcViewProps> = ({
   lang,
@@ -124,15 +66,6 @@ export const EnergyCalcView: React.FC<EnergyCalcViewProps> = ({
   const [tempC, setTempC] = useState<string>('');
   const [veLMin, setVeLMin] = useState<string>('');
 
-  // Custom Equations Builder state
-  const [customEqs, setCustomEqs] = useState<SavedCustomEquation[]>([]);
-  const [calcInputs, setCalcInputs] = useState<Record<string, Record<string, number>>>({});
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [showBuilder, setShowBuilder] = useState(false);
-  const [eqForm, setEqForm] = useState(EMPTY_EQ_FORM);
-  const [eqMsg, setEqMsg] = useState('');
-  const [eqErr, setEqErr] = useState('');
-
   useEffect(() => {
     if (selectedPatient) {
       setGender(selectedPatient.gender);
@@ -155,123 +88,6 @@ export const EnergyCalcView: React.FC<EnergyCalcViewProps> = ({
       if (selectedPatient.age_years < 18) setSelectedEq('schofield');
     }
   }, [selectedPatient]);
-
-  const loadCustomEquations = useCallback(async () => {
-    try {
-      const list = await apiFetch<SavedCustomEquation[]>('/api/custom-equations');
-      setCustomEqs(list);
-      setCalcInputs((prev) => {
-        const next = { ...prev };
-        for (const eq of list) {
-          if (!next[eq.id]) {
-            const vals: Record<string, number> = {};
-            for (const v of eq.variables) vals[v.key] = v.defaultValue ?? 1;
-            next[eq.id] = vals;
-          }
-        }
-        return next;
-      });
-    } catch {
-      // ignore if unauthorized
-    }
-  }, []);
-
-  useEffect(() => {
-    loadCustomEquations();
-  }, [loadCustomEquations]);
-
-  // Auto-sync variables list when formula changes in builder
-  const syncVarsFromFormula = (formulaStr: string) => {
-    const keys = extractFormulaVariables(formulaStr);
-    setEqForm((prev) => {
-      const byKey = new Map(prev.variables.map((v) => [v.key, v]));
-      const nextVars: FormulaVariable[] = keys.map((k) => byKey.get(k) || {
-        key: k,
-        labelAr: k,
-        labelEn: k,
-        unit: '',
-        defaultValue: k.toLowerCase().includes('weight') ? Number(weightKg) : k.toLowerCase().includes('height') ? Number(heightCm) : 10,
-      });
-      return { ...prev, formula: formulaStr, variables: nextVars };
-    });
-  };
-
-  const openNewEquation = () => {
-    setEditingId(null);
-    const defaultFormula = 'weight / ((height / 100) ^ 2)';
-    setEqForm({
-      ...EMPTY_EQ_FORM,
-      formula: defaultFormula,
-      variables: [
-        { key: 'weight', labelAr: 'الوزن', labelEn: 'Weight', unit: 'kg', defaultValue: Number(weightKg) || 70 },
-        { key: 'height', labelAr: 'الطول', labelEn: 'Height', unit: 'cm', defaultValue: Number(heightCm) || 170 },
-      ],
-      ranges: [
-        { labelAr: 'منخفض', labelEn: 'Low', min: null, max: 18.49, color: 'sky' },
-        { labelAr: 'طبيعي', labelEn: 'Normal', min: 18.5, max: 24.99, color: 'emerald' },
-        { labelAr: 'مرتفع', labelEn: 'High', min: 25, max: null, color: 'amber' },
-      ],
-    });
-    setEqErr('');
-    setEqMsg('');
-    setShowBuilder(true);
-  };
-
-  const openEditEquation = (eq: SavedCustomEquation) => {
-    setEditingId(eq.id);
-    setEqForm({
-      nameAr: eq.nameAr,
-      nameEn: eq.nameEn,
-      category: eq.category,
-      descriptionAr: eq.descriptionAr || '',
-      descriptionEn: eq.descriptionEn || '',
-      formula: eq.formula,
-      unit: eq.unit || '',
-      reference: eq.reference || '',
-      variables: eq.variables || [],
-      ranges: eq.ranges || [],
-    });
-    setEqErr('');
-    setEqMsg('');
-    setShowBuilder(true);
-  };
-
-  const saveEquation = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setEqErr('');
-    setEqMsg('');
-    const testMap: Record<string, number> = {};
-    for (const v of eqForm.variables) testMap[v.key] = Number(v.defaultValue || 1);
-    const preview = evaluateSafeFormula(eqForm.formula, testMap);
-    if (preview.error && !preview.error.includes('Division by zero')) {
-      setEqErr(preview.error);
-      return;
-    }
-    try {
-      if (editingId) {
-        await apiFetch(`/api/custom-equations/${editingId}`, { method: 'PUT', body: JSON.stringify(eqForm) });
-        setEqMsg(lang === 'ar' ? 'تم تحديث المعادلة الطبية بنجاح.' : 'Custom equation updated.');
-      } else {
-        await apiFetch('/api/custom-equations', { method: 'POST', body: JSON.stringify(eqForm) });
-        setEqMsg(lang === 'ar' ? 'تم حفظ المعادلة وتوليد نموذج الحساب تلقائياً.' : 'Equation saved and calculator form generated.');
-      }
-      setShowBuilder(false);
-      await loadCustomEquations();
-    } catch (err) {
-      setEqErr((err as Error).message);
-    }
-  };
-
-  const deleteEquation = async (id: string) => {
-    await apiFetch(`/api/custom-equations/${id}`, { method: 'DELETE' });
-    setCustomEqs((prev) => prev.filter((x) => x.id !== id));
-    setEqMsg(lang === 'ar' ? 'تم حذف المعادلة.' : 'Equation deleted.');
-  };
-
-  // Preview evaluation inside builder
-  const builderPreviewVars: Record<string, number> = {};
-  for (const v of eqForm.variables) builderPreviewVars[v.key] = Number(v.defaultValue || 0);
-  const builderPreview = evaluateSafeFormula(eqForm.formula, builderPreviewVars);
 
   // Energy Calculations
   const results = compareAllEnergyEquations({
@@ -353,7 +169,7 @@ export const EnergyCalcView: React.FC<EnergyCalcViewProps> = ({
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium cursor-pointer ${subTab === 'custom' ? 'skin-accent-bg' : 'skin-text-muted hover:opacity-80'}`}
         >
           <Sigma className="w-3.5 h-3.5" />
-          {lang === 'ar' ? `منشئ المعادلات المخصصة (${customEqs.length})` : `Custom Equation Builder (${customEqs.length})`}
+          {lang === 'ar' ? 'معادلات بواسطتي' : 'Equations by Me'}
         </button>
       </div>
 
@@ -666,345 +482,18 @@ export const EnergyCalcView: React.FC<EnergyCalcViewProps> = ({
         </div>
       )}
 
-      {/* TAB 3: Custom Equation Builder + Auto-Generated Calculator Forms */}
+      {/* TAB 3: Equations by Me (معادلات بواسطتي) */}
       {subTab === 'custom' && (
-        <div className="space-y-5">
-          <div className="skin-bg-surface border skin-border rounded-lg p-5 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-sm font-semibold skin-text">
-                {lang === 'ar' ? 'منشئ المعادلات الطبية المخصصة (مع توليد نموذج حساب تلقائي)' : 'Custom Medical Equation Builder (Auto-Generates Calculator Forms)'}
-              </h2>
-              <p className="text-xs skin-text-subtle mt-0.5">
-                {lang === 'ar'
-                  ? 'أنشئ معادلتك الخاصة (مثل + - * / ^ () sqrt log log10 ln exp abs round min max) وسيظهر لها فورم حساب فوري داخل العيادة بدون أي كود برمجي.'
-                  : 'Create safe mathematical formulas (supports + - * / ^ () sqrt log log10 ln exp abs round min max). Each saved equation renders an interactive calculator card automatically.'}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={openNewEquation}
-              className="no-print inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md skin-accent-bg cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              {lang === 'ar' ? 'إضافة معادلة جديدة' : 'New Custom Equation'}
-            </button>
-          </div>
-
-          {eqMsg && <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-800 dark:text-emerald-300">{eqMsg}</div>}
-          {eqErr && !showBuilder && <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 text-xs text-rose-800 dark:text-rose-300">{eqErr}</div>}
-
-          {/* Builder Modal / Inline Form */}
-          {showBuilder && (
-            <form onSubmit={saveEquation} className="skin-bg-surface border skin-accent-border rounded-lg p-5 space-y-4 text-xs">
-              <div className="flex items-center justify-between border-b skin-border pb-2">
-                <h3 className="text-sm font-bold skin-text">
-                  {editingId
-                    ? (lang === 'ar' ? 'تعديل معادلة طبية' : 'Edit Custom Equation')
-                    : (lang === 'ar' ? 'تصميم معادلة طبية جديدة' : 'Create Custom Medical Equation')}
-                </h3>
-                <button type="button" onClick={() => setShowBuilder(false)} className="p-1 rounded hover:opacity-70 cursor-pointer"><X className="w-4 h-4" /></button>
-              </div>
-              {eqErr && <div className="p-2.5 rounded bg-rose-50 border border-rose-200 text-rose-700">{eqErr}</div>}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                <div>
-                  <label className="block skin-text-subtle mb-1">{lang === 'ar' ? 'اسم المعادلة (عربي)' : 'Name (Arabic)'} *</label>
-                  <input required value={eqForm.nameAr} onChange={(e) => setEqForm({ ...eqForm, nameAr: e.target.value })} placeholder="مثال: مؤشر كتلة الجسم المعدل" className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text" />
-                </div>
-                <div>
-                  <label className="block skin-text-subtle mb-1">{lang === 'ar' ? 'اسم المعادلة (إنجليزي)' : 'Name (English)'} *</label>
-                  <input required value={eqForm.nameEn} onChange={(e) => setEqForm({ ...eqForm, nameEn: e.target.value })} placeholder="e.g. Custom BMI Index" className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text" />
-                </div>
-                <div>
-                  <label className="block skin-text-subtle mb-1">{lang === 'ar' ? 'التصنيف' : 'Category'}</label>
-                  <input value={eqForm.category} onChange={(e) => setEqForm({ ...eqForm, category: e.target.value })} className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text" />
-                </div>
-                <div>
-                  <label className="block skin-text-subtle mb-1">{lang === 'ar' ? 'وحدة النتيجة' : 'Result Unit'}</label>
-                  <input value={eqForm.unit} onChange={(e) => setEqForm({ ...eqForm, unit: e.target.value })} placeholder="kg/m², mL/min, %" className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text" />
-                </div>
-              </div>
-
-              <div>
-                <label className="block skin-text-subtle mb-1">{lang === 'ar' ? 'الصيغة الرياضية (Formula) — اكتب أسماء المتغيرات بالإنجليزية' : 'Mathematical Formula (English variable names)'} *</label>
-                <div className="flex flex-wrap items-center gap-3">
-                  <input
-                    required
-                    dir="ltr"
-                    value={eqForm.formula}
-                    onChange={(e) => syncVarsFromFormula(e.target.value)}
-                    placeholder="weight / ((height / 100) ^ 2)"
-                    className="flex-1 min-w-[260px] px-3 py-2 rounded border skin-border skin-bg-surface skin-text font-mono"
-                  />
-                  <div className={`px-3 py-2 rounded border font-mono-num font-semibold whitespace-nowrap ${builderPreview.error ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`} dir="ltr">
-                    {builderPreview.error ? builderPreview.error : `Preview = ${builderPreview.value} ${eqForm.unit}`}
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block skin-text-subtle mb-1">{lang === 'ar' ? 'وصف / إرشاد (عربي)' : 'Description (AR)'}</label>
-                  <input value={eqForm.descriptionAr} onChange={(e) => setEqForm({ ...eqForm, descriptionAr: e.target.value })} className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text" />
-                </div>
-                <div>
-                  <label className="block skin-text-subtle mb-1">{lang === 'ar' ? 'المرجع العلمي' : 'Scientific Reference'}</label>
-                  <input value={eqForm.reference} onChange={(e) => setEqForm({ ...eqForm, reference: e.target.value })} placeholder="Author (Year)" className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text" />
-                </div>
-              </div>
-
-              {/* Variables Editor */}
-              <div className="space-y-2">
-                <div className="font-semibold skin-text">
-                  {lang === 'ar' ? `المتغيرات المكتشفة تلقائياً (${eqForm.variables.length})` : `Detected Input Variables (${eqForm.variables.length})`}
-                </div>
-                {eqForm.variables.length === 0 ? (
-                  <div className="skin-text-subtle">{lang === 'ar' ? 'اكتب متغيرات مثل weight و height داخل الصيغة لتظهر هنا.' : 'Use identifiers like weight and height in the formula to generate fields.'}</div>
-                ) : (
-                  <div className="space-y-2">
-                    {eqForm.variables.map((v, idx) => (
-                      <div key={v.key} className="grid grid-cols-2 sm:grid-cols-5 gap-2 items-center p-2 rounded skin-bg-surface-alt border skin-border">
-                        <div className="font-mono font-semibold skin-accent-text" dir="ltr">{v.key}</div>
-                        <input
-                          placeholder="Arabic label"
-                          value={v.labelAr}
-                          onChange={(e) => {
-                            const next = [...eqForm.variables];
-                            next[idx] = { ...v, labelAr: e.target.value };
-                            setEqForm({ ...eqForm, variables: next });
-                          }}
-                          className="px-2 py-1 rounded border skin-border skin-bg-surface skin-text"
-                        />
-                        <input
-                          placeholder="English label"
-                          value={v.labelEn}
-                          onChange={(e) => {
-                            const next = [...eqForm.variables];
-                            next[idx] = { ...v, labelEn: e.target.value };
-                            setEqForm({ ...eqForm, variables: next });
-                          }}
-                          className="px-2 py-1 rounded border skin-border skin-bg-surface skin-text"
-                        />
-                        <input
-                          placeholder="Unit"
-                          value={v.unit}
-                          onChange={(e) => {
-                            const next = [...eqForm.variables];
-                            next[idx] = { ...v, unit: e.target.value };
-                            setEqForm({ ...eqForm, variables: next });
-                          }}
-                          className="px-2 py-1 rounded border skin-border skin-bg-surface skin-text"
-                        />
-                        <input
-                          type="number"
-                          step="any"
-                          placeholder="Default"
-                          value={v.defaultValue}
-                          onChange={(e) => {
-                            const next = [...eqForm.variables];
-                            next[idx] = { ...v, defaultValue: Number(e.target.value) };
-                            setEqForm({ ...eqForm, variables: next });
-                          }}
-                          className="px-2 py-1 rounded border skin-border skin-bg-surface skin-text font-mono-num"
-                        />
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Interpretation Ranges */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="font-semibold skin-text">
-                    {lang === 'ar' ? 'نطاقات التفسير اللوني للنتيجة' : 'Interpretation Ranges'}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setEqForm((prev) => ({
-                      ...prev,
-                      ranges: [...prev.ranges, { labelAr: 'طبيعي', labelEn: 'Normal', min: 0, max: 100, color: 'emerald' }],
-                    }))}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded border skin-border skin-bg-surface-alt cursor-pointer"
-                  >
-                    <Plus className="w-3 h-3" /> {lang === 'ar' ? 'إضافة نطاق' : 'Add Range'}
-                  </button>
-                </div>
-                {eqForm.ranges.map((r, idx) => (
-                  <div key={idx} className="grid grid-cols-2 sm:grid-cols-6 gap-2 items-center p-2 rounded skin-bg-surface-alt border skin-border">
-                    <input
-                      placeholder="Label AR"
-                      value={r.labelAr}
-                      onChange={(e) => {
-                        const next = [...eqForm.ranges];
-                        next[idx] = { ...r, labelAr: e.target.value };
-                        setEqForm({ ...eqForm, ranges: next });
-                      }}
-                      className="px-2 py-1 rounded border skin-border skin-bg-surface skin-text"
-                    />
-                    <input
-                      placeholder="Label EN"
-                      value={r.labelEn}
-                      onChange={(e) => {
-                        const next = [...eqForm.ranges];
-                        next[idx] = { ...r, labelEn: e.target.value };
-                        setEqForm({ ...eqForm, ranges: next });
-                      }}
-                      className="px-2 py-1 rounded border skin-border skin-bg-surface skin-text"
-                    />
-                    <input
-                      type="number"
-                      step="any"
-                      placeholder="Min"
-                      value={r.min ?? ''}
-                      onChange={(e) => {
-                        const next = [...eqForm.ranges];
-                        next[idx] = { ...r, min: e.target.value === '' ? null : Number(e.target.value) };
-                        setEqForm({ ...eqForm, ranges: next });
-                      }}
-                      className="px-2 py-1 rounded border skin-border skin-bg-surface skin-text font-mono-num"
-                    />
-                    <input
-                      type="number"
-                      step="any"
-                      placeholder="Max"
-                      value={r.max ?? ''}
-                      onChange={(e) => {
-                        const next = [...eqForm.ranges];
-                        next[idx] = { ...r, max: e.target.value === '' ? null : Number(e.target.value) };
-                        setEqForm({ ...eqForm, ranges: next });
-                      }}
-                      className="px-2 py-1 rounded border skin-border skin-bg-surface skin-text font-mono-num"
-                    />
-                    <select
-                      value={r.color}
-                      onChange={(e) => {
-                        const next = [...eqForm.ranges];
-                        next[idx] = { ...r, color: e.target.value as BackendRange['color'] };
-                        setEqForm({ ...eqForm, ranges: next });
-                      }}
-                      className="px-2 py-1 rounded border skin-border skin-bg-surface skin-text"
-                    >
-                      <option value="emerald">{lang === 'ar' ? 'أخضر (طبيعي)' : 'Emerald (Normal)'}</option>
-                      <option value="amber">{lang === 'ar' ? 'كهرماني (تحذير)' : 'Amber (Warning)'}</option>
-                      <option value="rose">{lang === 'ar' ? 'أحمر (خطر)' : 'Rose (Alert)'}</option>
-                      <option value="sky">{lang === 'ar' ? 'أزرق (معلومة)' : 'Sky (Info)'}</option>
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => setEqForm((prev) => ({ ...prev, ranges: prev.ranges.filter((_, i) => i !== idx) }))}
-                      className="text-rose-600 inline-flex items-center justify-center p-1 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t skin-border">
-                <button type="button" onClick={() => setShowBuilder(false)} className="px-3 py-1.5 rounded border skin-border cursor-pointer">
-                  {lang === 'ar' ? 'إلغاء' : 'Cancel'}
-                </button>
-                <button type="submit" className="px-4 py-1.5 rounded skin-accent-bg font-semibold cursor-pointer">
-                  {lang === 'ar' ? 'حفظ وتوليد نموذج الحساب' : 'Save & Generate Calculator'}
-                </button>
-              </div>
-            </form>
-          )}
-
-          {/* Auto-Generated Interactive Calculator Form Cards */}
-          {customEqs.length === 0 ? (
-            <div className="skin-bg-surface border skin-border rounded-lg p-10 text-center text-xs skin-text-subtle">
-              {lang === 'ar'
-                ? 'لا توجد معادلات مخصصة بعد. اضغط على "إضافة معادلة جديدة" لتصميم معادلة طبية وسيتم توليد فورم الحساب الخاص بها تلقائياً.'
-                : 'No custom equations yet. Click "New Custom Equation" to build a formula and generate its interactive calculator form.'}
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {customEqs.map((eq) => {
-                const inputs = calcInputs[eq.id] || {};
-                const filledVars: Record<string, number> = {};
-                for (const v of eq.variables) filledVars[v.key] = inputs[v.key] ?? v.defaultValue ?? 0;
-                const evalRes = evaluateSafeFormula(eq.formula, filledVars);
-                const rangeHit = matchRange(evalRes.value, eq.ranges);
-                return (
-                  <div key={eq.id} className="skin-bg-surface border skin-border rounded-lg p-5 space-y-4">
-                    <div className="flex items-start justify-between gap-2 border-b skin-border pb-3">
-                      <div>
-                        <span className="text-[10px] font-medium px-2 py-0.5 rounded skin-bg-surface-alt border skin-border skin-text-subtle">
-                          {eq.category}
-                        </span>
-                        <h3 className="text-sm font-bold skin-text mt-1">
-                          {lang === 'ar' ? eq.nameAr : eq.nameEn}
-                        </h3>
-                        {(eq.descriptionAr || eq.descriptionEn) && (
-                          <p className="text-xs skin-text-subtle mt-0.5">
-                            {lang === 'ar' ? eq.descriptionAr || eq.descriptionEn : eq.descriptionEn || eq.descriptionAr}
-                          </p>
-                        )}
-                        <div className="font-mono text-[11px] skin-accent-text mt-1" dir="ltr">{eq.formula}</div>
-                      </div>
-                      <div className="no-print flex items-center gap-1 shrink-0">
-                        <button type="button" onClick={() => openEditEquation(eq)} title={lang === 'ar' ? 'تعديل' : 'Edit'} className="p-1.5 rounded border skin-border hover:opacity-80 cursor-pointer">
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-                        <button type="button" onClick={() => deleteEquation(eq.id)} title={lang === 'ar' ? 'حذف' : 'Delete'} className="p-1.5 rounded border border-rose-200 text-rose-600 hover:opacity-80 cursor-pointer">
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Auto-Generated Input Fields */}
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-                      {eq.variables.map((v) => (
-                        <div key={v.key}>
-                          <label className="block skin-text-subtle mb-1">
-                            {lang === 'ar' ? v.labelAr || v.key : v.labelEn || v.key}
-                            {v.unit ? <span className="opacity-75"> ({v.unit})</span> : null}
-                          </label>
-                          <input
-                            type="number"
-                            step="any"
-                            value={filledVars[v.key]}
-                            onChange={(e) => {
-                              const num = Number(e.target.value);
-                              setCalcInputs((prev) => ({
-                                ...prev,
-                                [eq.id]: { ...(prev[eq.id] || filledVars), [v.key]: num },
-                              }));
-                            }}
-                            className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text font-mono-num"
-                          />
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* Result Banner */}
-                    <div className="p-3 rounded-lg skin-bg-surface-alt border skin-border flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <div className="text-[11px] skin-text-subtle">{lang === 'ar' ? 'النتيجة المحسوبة' : 'Computed Result'}</div>
-                        <div className="text-xl font-bold font-mono-num skin-accent-text" dir="ltr">
-                          {evalRes.error ? 'Error' : `${evalRes.value} ${eq.unit}`}
-                        </div>
-                        {evalRes.error && <div className="text-[11px] text-rose-600">{evalRes.error}</div>}
-                      </div>
-                      {rangeHit && (
-                        <span className={`px-2.5 py-1 rounded border text-xs font-semibold ${RANGE_COLORS[rangeHit.color] || RANGE_COLORS.sky}`}>
-                          {lang === 'ar' ? rangeHit.labelAr : rangeHit.labelEn}
-                        </span>
-                      )}
-                    </div>
-                    {eq.reference && (
-                      <div className="text-[10px] skin-text-subtle">
-                        {lang === 'ar' ? 'المرجع:' : 'Ref:'} {eq.reference}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        <CustomEquationsPanel
+          lang={lang}
+          compactTable={false}
+          defaultCategory={lang === 'ar' ? 'معادلات بواسطتي' : 'Equations by Me'}
+          presetValues={{
+            weight: Number(weightKg) || undefined,
+            height: Number(heightCm) || undefined,
+            age: Number(ageYears) || undefined,
+          }}
+        />
       )}
     </div>
   );

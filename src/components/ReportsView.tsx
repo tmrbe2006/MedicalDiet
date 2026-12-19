@@ -380,7 +380,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ lang, user, selectedPa
         style={headerStyleObj}
         className={`${
           isBand
-            ? 'p-5 rounded-lg'
+            ? 'print-white-band p-5 rounded-lg'
             : isBoxed
               ? 'p-4 rounded-lg border-2'
               : isMinimal
