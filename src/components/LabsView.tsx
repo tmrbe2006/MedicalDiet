@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Plus, Trash2, Info } from 'lucide-react';
+import React, { useEffect, useState, useCallback } from 'react';
+import { Plus, Trash2, Info, Pencil, FlaskConical, ListChecks, X, Save } from 'lucide-react';
 import type { Lang } from '../../shared/i18n.ts';
 import type { PatientRecord } from '../types.ts';
 import { apiFetch } from '../api.ts';
@@ -17,24 +17,17 @@ interface LabRow {
   notes: string;
 }
 
-const LAB_TEMPLATES = [
-  { panel: 'Glycemic', name: 'Fasting Blood Glucose', unit: 'mg/dL', low: 70, high: 99 },
-  { panel: 'Glycemic', name: 'HbA1c', unit: '%', low: 4.0, high: 5.6 },
-  { panel: 'Lipid Profile', name: 'LDL Cholesterol', unit: 'mg/dL', low: 0, high: 100 },
-  { panel: 'Lipid Profile', name: 'Triglycerides', unit: 'mg/dL', low: 0, high: 150 },
-  { panel: 'Lipid Profile', name: 'HDL Cholesterol', unit: 'mg/dL', low: 40, high: 90 },
-  { panel: 'Renal', name: 'Creatinine', unit: 'mg/dL', low: 0.6, high: 1.2 },
-  { panel: 'Renal', name: 'eGFR', unit: 'mL/min/1.73m²', low: 60, high: 120 },
-  { panel: 'Renal', name: 'Urea / BUN', unit: 'mg/dL', low: 7, high: 20 },
-  { panel: 'Hepatic', name: 'ALT (SGPT)', unit: 'U/L', low: 7, high: 55 },
-  { panel: 'Hepatic', name: 'AST (SGOT)', unit: 'U/L', low: 8, high: 48 },
-  { panel: 'Anemia', name: 'Hemoglobin', unit: 'g/dL', low: 12.0, high: 17.0 },
-  { panel: 'Anemia', name: 'Ferritin', unit: 'ng/mL', low: 15, high: 200 },
-  { panel: 'Vitamins', name: 'Vitamin D (25-OH)', unit: 'ng/mL', low: 30, high: 100 },
-  { panel: 'Vitamins', name: 'Vitamin B12', unit: 'pg/mL', low: 200, high: 900 },
-  { panel: 'Electrolytes', name: 'Sodium (Na+)', unit: 'mEq/L', low: 135, high: 145 },
-  { panel: 'Electrolytes', name: 'Potassium (K+)', unit: 'mEq/L', low: 3.5, high: 5.0 },
-];
+interface LabCatalogItem {
+  id: string;
+  panelName: string;
+  nameEn: string;
+  nameAr: string;
+  unit: string;
+  refLow: number | null;
+  refHigh: number | null;
+  clinicalNote: string;
+  isCustom: boolean;
+}
 
 interface LabsViewProps {
   lang: Lang;
@@ -42,36 +35,79 @@ interface LabsViewProps {
 }
 
 export const LabsView: React.FC<LabsViewProps> = ({ lang, selectedPatient }) => {
+  const isAr = lang === 'ar';
+  const [tab, setTab] = useState<'results' | 'catalog'>('results');
   const [labs, setLabs] = useState<LabRow[]>([]);
-  const [templateIdx, setTemplateIdx] = useState(0);
+  const [catalog, setCatalog] = useState<LabCatalogItem[]>([]);
+
+  // Add patient result form
+  const [catalogId, setCatalogId] = useState('');
   const [testDate, setTestDate] = useState(new Date().toISOString().slice(0, 10));
   const [value, setValue] = useState('');
   const [notes, setNotes] = useState('');
 
-  const loadLabs = () => {
+  // Edit existing lab result modal
+  const [editingResult, setEditingResult] = useState<LabRow | null>(null);
+  const [editForm, setEditForm] = useState({
+    testDate: '',
+    panelName: '',
+    testName: '',
+    value: '',
+    unit: '',
+    refLow: '',
+    refHigh: '',
+    notes: '',
+  });
+
+  // Lab Catalog CRUD form
+  const [catFormId, setCatFormId] = useState<string | null>(null);
+  const [catForm, setCatForm] = useState({
+    panelName: 'Glycemic',
+    nameAr: '',
+    nameEn: '',
+    unit: 'mg/dL',
+    refLow: '',
+    refHigh: '',
+    clinicalNote: '',
+  });
+  const [catMsg, setCatMsg] = useState('');
+  const [catSearch, setCatSearch] = useState('');
+
+  const loadCatalog = useCallback(async () => {
+    const items = await apiFetch<LabCatalogItem[]>('/api/lab-catalog');
+    setCatalog(items);
+    setCatalogId((prev) => (prev && items.some((x) => x.id === prev) ? prev : items[0]?.id || ''));
+  }, []);
+
+  const loadLabs = useCallback(() => {
     if (!selectedPatient) return;
     apiFetch<LabRow[]>(`/api/labs/${selectedPatient.id}`).then(setLabs);
-  };
+  }, [selectedPatient]);
+
+  useEffect(() => {
+    loadCatalog();
+  }, [loadCatalog]);
 
   useEffect(() => {
     loadLabs();
-  }, [selectedPatient]);
+  }, [loadLabs]);
 
   const addLab = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedPatient) return;
-    const t = LAB_TEMPLATES[templateIdx];
+    const t = catalog.find((x) => x.id === catalogId) || catalog[0];
+    if (!t) return;
     await apiFetch('/api/labs', {
       method: 'POST',
       body: JSON.stringify({
         patientId: selectedPatient.id,
         testDate,
-        panelName: t.panel,
-        testName: t.name,
+        panelName: t.panelName,
+        testName: isAr ? `${t.nameAr} (${t.nameEn})` : t.nameEn,
         value: Number(value),
         unit: t.unit,
-        refLow: t.low,
-        refHigh: t.high,
+        refLow: t.refLow,
+        refHigh: t.refHigh,
         notes,
       }),
     });
@@ -80,94 +116,393 @@ export const LabsView: React.FC<LabsViewProps> = ({ lang, selectedPatient }) => 
     loadLabs();
   };
 
+  const openEditResult = (l: LabRow) => {
+    setEditingResult(l);
+    setEditForm({
+      testDate: l.test_date,
+      panelName: l.panel_name,
+      testName: l.test_name,
+      value: String(l.value),
+      unit: l.unit,
+      refLow: l.ref_low === null || l.ref_low === undefined ? '' : String(l.ref_low),
+      refHigh: l.ref_high === null || l.ref_high === undefined ? '' : String(l.ref_high),
+      notes: l.notes || '',
+    });
+  };
+
+  const saveEditResult = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingResult) return;
+    await apiFetch(`/api/labs/${editingResult.id}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        testDate: editForm.testDate,
+        panelName: editForm.panelName,
+        testName: editForm.testName,
+        value: Number(editForm.value),
+        unit: editForm.unit,
+        refLow: editForm.refLow === '' ? null : Number(editForm.refLow),
+        refHigh: editForm.refHigh === '' ? null : Number(editForm.refHigh),
+        notes: editForm.notes,
+      }),
+    });
+    setEditingResult(null);
+    loadLabs();
+  };
+
   const delLab = async (id: string) => {
     await apiFetch(`/api/labs/${id}`, { method: 'DELETE' });
     loadLabs();
   };
 
-  if (!selectedPatient) {
-    return (
-      <div className="skin-bg-surface border skin-border rounded-lg p-12 text-center text-sm skin-text-subtle">
-        {lang === 'ar' ? 'اختر مريضاً لعرض وإضافة التحاليل المعملية.' : 'Select a patient from the top bar to manage laboratory results.'}
-      </div>
-    );
-  }
+  const resetCatForm = () => {
+    setCatFormId(null);
+    setCatForm({ panelName: 'Glycemic', nameAr: '', nameEn: '', unit: 'mg/dL', refLow: '', refHigh: '', clinicalNote: '' });
+  };
+
+  const saveCatItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCatMsg('');
+    const payload = {
+      panelName: catForm.panelName.trim() || 'General',
+      nameAr: catForm.nameAr.trim(),
+      nameEn: catForm.nameEn.trim(),
+      unit: catForm.unit.trim(),
+      refLow: catForm.refLow === '' ? null : Number(catForm.refLow),
+      refHigh: catForm.refHigh === '' ? null : Number(catForm.refHigh),
+      clinicalNote: catForm.clinicalNote.trim(),
+    };
+    if (catFormId) {
+      await apiFetch(`/api/lab-catalog/${catFormId}`, { method: 'PUT', body: JSON.stringify(payload) });
+      setCatMsg(isAr ? 'تم تحديث التحليل في الدليل.' : 'Lab test updated in catalog.');
+    } else {
+      await apiFetch('/api/lab-catalog', { method: 'POST', body: JSON.stringify(payload) });
+      setCatMsg(isAr ? 'تمت إضافة التحليل الجديد للدليل.' : 'New lab test added to catalog.');
+    }
+    resetCatForm();
+    loadCatalog();
+  };
+
+  const startEditCat = (item: LabCatalogItem) => {
+    setCatFormId(item.id);
+    setCatForm({
+      panelName: item.panelName,
+      nameAr: item.nameAr,
+      nameEn: item.nameEn,
+      unit: item.unit,
+      refLow: item.refLow === null ? '' : String(item.refLow),
+      refHigh: item.refHigh === null ? '' : String(item.refHigh),
+      clinicalNote: item.clinicalNote || '',
+    });
+    setCatMsg('');
+  };
+
+  const deleteCatItem = async (id: string) => {
+    await apiFetch(`/api/lab-catalog/${id}`, { method: 'DELETE' });
+    setCatMsg(isAr ? 'تم حذف التحليل المخصص.' : 'Custom lab test deleted.');
+    loadCatalog();
+  };
+
+  const filteredCatalog = catalog.filter((c) => {
+    const q = catSearch.trim().toLowerCase();
+    if (!q) return true;
+    return c.nameAr.toLowerCase().includes(q) || c.nameEn.toLowerCase().includes(q) || c.panelName.toLowerCase().includes(q);
+  });
+
+  const panelOptions = Array.from(new Set(catalog.map((c) => c.panelName))).sort();
 
   return (
-    <div className="space-y-5">
-      <div className="p-3 rounded-lg skin-bg-surface border skin-border flex items-start gap-2 text-xs skin-text-muted">
-        <Info className="w-4 h-4 shrink-0 skin-accent-text mt-0.5" />
-        <span>
-          {lang === 'ar'
-            ? 'ملاحظة طبية: وجود نتيجة خارج النطاق المرجعي لا يُعد تشخيصاً طبياً بحد ذاته، بل يُستخدم لدعم التقييم الغذائي بالتنسيق مع الطبيب المعالج.'
-            : 'Clinical Notice: Out-of-range lab values are reference flags for nutrition assessment only and do not constitute a medical diagnosis.'}
-        </span>
+    <div className="space-y-4">
+      {/* Sub-Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-2 no-print">
+        <div className="inline-flex rounded-lg border skin-border skin-bg-surface p-1 gap-1 text-xs">
+          <button
+            type="button"
+            onClick={() => setTab('results')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium cursor-pointer ${tab === 'results' ? 'skin-accent-bg' : 'skin-text-muted hover:skin-bg-surface-alt'}`}
+          >
+            <FlaskConical className="w-3.5 h-3.5" />
+            {isAr ? 'نتائج تحاليل المريض' : 'Patient Lab Results'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('catalog')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium cursor-pointer ${tab === 'catalog' ? 'skin-accent-bg' : 'skin-text-muted hover:skin-bg-surface-alt'}`}
+          >
+            <ListChecks className="w-3.5 h-3.5" />
+            {isAr ? `دليل التحاليل (${catalog.length})` : `Lab Catalog Manager (${catalog.length})`}
+          </button>
+        </div>
       </div>
 
-      <form onSubmit={addLab} className="skin-bg-surface border skin-border rounded-lg p-5 grid grid-cols-1 sm:grid-cols-6 gap-3 text-xs items-end">
-        <div className="sm:col-span-2">
-          <label className="block skin-text-subtle mb-1">{lang === 'ar' ? 'التحليل المخبري' : 'Lab Test'}</label>
-          <select value={templateIdx} onChange={(e) => setTemplateIdx(Number(e.target.value))} className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text">
-            {LAB_TEMPLATES.map((t, i) => (
-              <option key={i} value={i}>{t.panel} — {t.name} ({t.unit})</option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className="block skin-text-subtle mb-1">{lang === 'ar' ? 'القيمة' : 'Value'}</label>
-          <input required type="number" step="0.01" value={value} onChange={(e) => setValue(e.target.value)} className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text font-mono-num" />
-        </div>
-        <div>
-          <label className="block skin-text-subtle mb-1">{lang === 'ar' ? 'التاريخ' : 'Date'}</label>
-          <input required type="date" value={testDate} onChange={(e) => setTestDate(e.target.value)} className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text" />
-        </div>
-        <div>
-          <label className="block skin-text-subtle mb-1">{lang === 'ar' ? 'ملاحظة' : 'Notes'}</label>
-          <input value={notes} onChange={(e) => setNotes(e.target.value)} className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text" />
-        </div>
-        <button type="submit" className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded skin-accent-bg font-medium cursor-pointer">
-          <Plus className="w-3.5 h-3.5" /> {lang === 'ar' ? 'إضافة نتيجة' : 'Add Result'}
-        </button>
-      </form>
+      {tab === 'results' && (
+        <>
+          {!selectedPatient ? (
+            <div className="skin-bg-surface border skin-border rounded-lg p-10 text-center text-sm skin-text-subtle">
+              {isAr ? 'اختر مريضاً من الشريط العلوي لعرض وتعديل التحاليل المعملية، أو انتقل لتبويب دليل التحاليل.' : 'Select a patient from the top bar to manage results, or switch to Lab Catalog Manager.'}
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="p-3 rounded-lg skin-bg-surface border skin-border flex items-start gap-2 text-xs skin-text-muted">
+                <Info className="w-4 h-4 shrink-0 skin-accent-text mt-0.5" />
+                <span>
+                  {isAr
+                    ? 'ملاحظة طبية: القيم خارج النطاق المرجعي تُستخدم كتنبيهات لدعم التقييم الغذائي بالتنسيق مع الطبيب المعالج.'
+                    : 'Clinical Notice: Out-of-range lab values are reference flags for nutrition assessment only and not a medical diagnosis.'}
+                </span>
+              </div>
 
-      <div className="skin-bg-surface border skin-border rounded-lg overflow-hidden">
-        <table className="w-full text-xs">
-          <thead>
-            <tr className="skin-bg-surface-alt border-b skin-border skin-text-subtle">
-              <th className="py-2.5 px-3 text-start">{lang === 'ar' ? 'التاريخ' : 'Date'}</th>
-              <th className="py-2.5 px-3 text-start">{lang === 'ar' ? 'المجموعة' : 'Panel'}</th>
-              <th className="py-2.5 px-3 text-start">{lang === 'ar' ? 'التحليل' : 'Test'}</th>
-              <th className="py-2.5 px-3 text-end">{lang === 'ar' ? 'القيمة' : 'Result'}</th>
-              <th className="py-2.5 px-3 text-start">{lang === 'ar' ? 'المدى المرجعي' : 'Reference Range'}</th>
-              <th className="py-2.5 px-3 text-start">{lang === 'ar' ? 'الحالة' : 'Flag'}</th>
-              <th className="py-2.5 px-3 text-start">{lang === 'ar' ? 'ملاحظات' : 'Notes'}</th>
-              <th className="py-2.5 px-3 text-end"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {labs.length === 0 ? (
-              <tr><td colSpan={8} className="py-8 text-center skin-text-subtle">{lang === 'ar' ? 'لا توجد تحاليل مسجلة.' : 'No lab results recorded.'}</td></tr>
-            ) : (
-              labs.map((l) => (
-                <tr key={l.id} className="border-b skin-border last:border-b-0">
-                  <td className="py-2 px-3 font-mono-num">{l.test_date}</td>
-                  <td className="py-2 px-3 skin-text-muted">{l.panel_name}</td>
-                  <td className="py-2 px-3 font-medium skin-text">{l.test_name}</td>
-                  <td className="py-2 px-3 text-end font-mono-num font-bold skin-text" dir="ltr">{l.value} {l.unit}</td>
-                  <td className="py-2 px-3 font-mono-num skin-text-subtle" dir="ltr">{l.ref_low ?? '—'} – {l.ref_high ?? '—'}</td>
-                  <td className={`py-2 px-3 font-semibold ${l.flag === 'high' ? 'text-red-700 dark:text-red-400' : l.flag === 'low' ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
-                    {l.flag === 'high' ? (lang === 'ar' ? 'مرتفع عن المرجع' : 'Above ref') : l.flag === 'low' ? (lang === 'ar' ? 'منخفض عن المرجع' : 'Below ref') : (lang === 'ar' ? 'ضمن المرجع' : 'Within ref')}
-                  </td>
-                  <td className="py-2 px-3 skin-text-muted">{l.notes || '—'}</td>
-                  <td className="py-2 px-3 text-end">
-                    <button type="button" onClick={() => delLab(l.id)} className="p-1 text-red-600 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+              <form onSubmit={addLab} className="skin-bg-surface border skin-border rounded-lg p-4 grid grid-cols-1 sm:grid-cols-6 gap-3 text-xs items-end no-print">
+                <div className="sm:col-span-2">
+                  <label className="block skin-text-subtle mb-1">{isAr ? 'التحليل المخبري (من الدليل)' : 'Lab Test (from Catalog)'}</label>
+                  <select value={catalogId} onChange={(e) => setCatalogId(e.target.value)} className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text">
+                    {catalog.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.panelName} — {isAr ? t.nameAr : t.nameEn} ({t.unit})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block skin-text-subtle mb-1">{isAr ? 'القيمة' : 'Value'}</label>
+                  <input required type="number" step="0.01" value={value} onChange={(e) => setValue(e.target.value)} className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text font-mono-num" />
+                </div>
+                <div>
+                  <label className="block skin-text-subtle mb-1">{isAr ? 'التاريخ' : 'Date'}</label>
+                  <input required type="date" value={testDate} onChange={(e) => setTestDate(e.target.value)} className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text" />
+                </div>
+                <div>
+                  <label className="block skin-text-subtle mb-1">{isAr ? 'ملاحظة' : 'Notes'}</label>
+                  <input value={notes} onChange={(e) => setNotes(e.target.value)} className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text" />
+                </div>
+                <button type="submit" className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded skin-accent-bg font-medium cursor-pointer">
+                  <Plus className="w-3.5 h-3.5" /> {isAr ? 'إضافة نتيجة' : 'Add Result'}
+                </button>
+              </form>
+
+              <div className="skin-bg-surface border skin-border rounded-lg overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="skin-bg-surface-alt border-b skin-border skin-text-subtle">
+                      <th className="py-2.5 px-3 text-start">{isAr ? 'التاريخ' : 'Date'}</th>
+                      <th className="py-2.5 px-3 text-start">{isAr ? 'المجموعة' : 'Panel'}</th>
+                      <th className="py-2.5 px-3 text-start">{isAr ? 'التحليل' : 'Test'}</th>
+                      <th className="py-2.5 px-3 text-end">{isAr ? 'القيمة' : 'Result'}</th>
+                      <th className="py-2.5 px-3 text-start">{isAr ? 'المدى المرجعي' : 'Reference Range'}</th>
+                      <th className="py-2.5 px-3 text-start">{isAr ? 'الحالة' : 'Flag'}</th>
+                      <th className="py-2.5 px-3 text-start">{isAr ? 'ملاحظات' : 'Notes'}</th>
+                      <th className="py-2.5 px-3 text-end no-print">{isAr ? 'إجراءات' : 'Actions'}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {labs.length === 0 ? (
+                      <tr><td colSpan={8} className="py-8 text-center skin-text-subtle">{isAr ? 'لا توجد تحاليل مسجلة.' : 'No lab results recorded.'}</td></tr>
+                    ) : (
+                      labs.map((l) => (
+                        <tr key={l.id} className="border-b skin-border last:border-b-0 hover:skin-bg-surface-alt">
+                          <td className="py-2 px-3 font-mono-num">{l.test_date}</td>
+                          <td className="py-2 px-3 skin-text-muted">{l.panel_name}</td>
+                          <td className="py-2 px-3 font-medium skin-text">{l.test_name}</td>
+                          <td className="py-2 px-3 text-end font-mono-num font-bold skin-text" dir="ltr">{l.value} {l.unit}</td>
+                          <td className="py-2 px-3 font-mono-num skin-text-subtle" dir="ltr">{l.ref_low ?? '—'} – {l.ref_high ?? '—'}</td>
+                          <td className={`py-2 px-3 font-semibold ${l.flag === 'high' ? 'text-red-700 dark:text-red-400' : l.flag === 'low' ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
+                            {l.flag === 'high' ? (isAr ? 'مرتفع' : 'Above ref') : l.flag === 'low' ? (isAr ? 'منخفض' : 'Below ref') : (isAr ? 'طبيعي' : 'Within ref')}
+                          </td>
+                          <td className="py-2 px-3 skin-text-muted">{l.notes || '—'}</td>
+                          <td className="py-2 px-3 text-end whitespace-nowrap no-print">
+                            <button
+                              type="button"
+                              onClick={() => openEditResult(l)}
+                              title={isAr ? 'تعديل التحليل' : 'Edit lab result'}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded border skin-border skin-text hover:skin-accent-text me-1 cursor-pointer"
+                            >
+                              <Pencil className="w-3 h-3" />
+                              <span>{isAr ? 'تعديل' : 'Edit'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => delLab(l.id)}
+                              title={isAr ? 'حذف التحليل' : 'Delete lab result'}
+                              className="p-1 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 rounded cursor-pointer align-middle"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Lab Catalog Manager (Full Add / Edit / Delete form) */}
+      {tab === 'catalog' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <form onSubmit={saveCatItem} className="lg:col-span-4 skin-bg-surface border skin-border rounded-lg p-4 space-y-3 text-xs h-fit no-print">
+            <div className="flex items-center justify-between border-b skin-border pb-2">
+              <h3 className="text-sm font-semibold skin-text">
+                {catFormId
+                  ? (isAr ? 'تعديل تعريف تحليل' : 'Edit Lab Definition')
+                  : (isAr ? 'إضافة تحليل جديد للدليل' : 'Add New Lab Test Definition')}
+              </h3>
+              {catFormId && (
+                <button type="button" onClick={resetCatForm} className="skin-text-subtle hover:skin-text cursor-pointer">
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+            {catMsg && <div className="p-2 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900">{catMsg}</div>}
+            <div>
+              <label className="block skin-text-subtle mb-1">{isAr ? 'المجموعة / اللوحة (Panel)' : 'Panel / Category'}</label>
+              <input
+                required
+                list="lab-panels-list"
+                value={catForm.panelName}
+                onChange={(e) => setCatForm({ ...catForm, panelName: e.target.value })}
+                className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text"
+              />
+              <datalist id="lab-panels-list">
+                {panelOptions.map((p) => <option key={p} value={p} />)}
+              </datalist>
+            </div>
+            <div>
+              <label className="block skin-text-subtle mb-1">{isAr ? 'اسم التحليل بالعربية *' : 'Arabic Test Name *'}</label>
+              <input required value={catForm.nameAr} onChange={(e) => setCatForm({ ...catForm, nameAr: e.target.value })} className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text" />
+            </div>
+            <div>
+              <label className="block skin-text-subtle mb-1">{isAr ? 'اسم التحليل بالإنجليزية *' : 'English Test Name *'}</label>
+              <input required value={catForm.nameEn} onChange={(e) => setCatForm({ ...catForm, nameEn: e.target.value })} className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text" />
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="block skin-text-subtle mb-1">{isAr ? 'الوحدة *' : 'Unit *'}</label>
+                <input required value={catForm.unit} onChange={(e) => setCatForm({ ...catForm, unit: e.target.value })} className="w-full px-2 py-1.5 rounded border skin-border skin-bg-surface skin-text" dir="ltr" />
+              </div>
+              <div>
+                <label className="block skin-text-subtle mb-1">{isAr ? 'الحد الأدنى' : 'Ref Low'}</label>
+                <input type="number" step="0.01" value={catForm.refLow} onChange={(e) => setCatForm({ ...catForm, refLow: e.target.value })} className="w-full px-2 py-1.5 rounded border skin-border skin-bg-surface skin-text font-mono-num" />
+              </div>
+              <div>
+                <label className="block skin-text-subtle mb-1">{isAr ? 'الحد الأعلى' : 'Ref High'}</label>
+                <input type="number" step="0.01" value={catForm.refHigh} onChange={(e) => setCatForm({ ...catForm, refHigh: e.target.value })} className="w-full px-2 py-1.5 rounded border skin-border skin-bg-surface skin-text font-mono-num" />
+              </div>
+            </div>
+            <div>
+              <label className="block skin-text-subtle mb-1">{isAr ? 'ملاحظات سريرية / إرشاد' : 'Clinical Note'}</label>
+              <textarea rows={2} value={catForm.clinicalNote} onChange={(e) => setCatForm({ ...catForm, clinicalNote: e.target.value })} className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text" />
+            </div>
+            <button type="submit" className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded skin-accent-bg font-medium cursor-pointer">
+              <Save className="w-3.5 h-3.5" />
+              {catFormId ? (isAr ? 'حفظ التعديل' : 'Save Changes') : (isAr ? 'إضافة التحليل للدليل' : 'Add Test to Catalog')}
+            </button>
+          </form>
+
+          <div className="lg:col-span-8 skin-bg-surface border skin-border rounded-lg overflow-hidden">
+            <div className="p-3 border-b skin-border flex items-center justify-between gap-2 no-print">
+              <input
+                value={catSearch}
+                onChange={(e) => setCatSearch(e.target.value)}
+                placeholder={isAr ? 'بحث في دليل التحاليل...' : 'Search lab catalog...'}
+                className="px-3 py-1.5 text-xs rounded border skin-border skin-bg-surface skin-text w-full max-w-xs"
+              />
+              <span className="text-[11px] skin-text-subtle">{filteredCatalog.length} {isAr ? 'تحليل' : 'tests'}</span>
+            </div>
+            <div className="overflow-x-auto max-h-[560px]">
+              <table className="w-full text-xs">
+                <thead className="sticky top-0 skin-bg-surface-alt border-b skin-border skin-text-subtle">
+                  <tr>
+                    <th className="py-2 px-3 text-start">{isAr ? 'المجموعة' : 'Panel'}</th>
+                    <th className="py-2 px-3 text-start">{isAr ? 'التحليل' : 'Test Name'}</th>
+                    <th className="py-2 px-2 text-start">{isAr ? 'الوحدة' : 'Unit'}</th>
+                    <th className="py-2 px-2 text-start">{isAr ? 'المدى' : 'Ref Range'}</th>
+                    <th className="py-2 px-2 text-end no-print">{isAr ? 'إجراءات' : 'Actions'}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredCatalog.map((item) => (
+                    <tr key={item.id} className="border-b skin-border last:border-b-0 hover:skin-bg-surface-alt">
+                      <td className="py-2 px-3 skin-text-muted whitespace-nowrap">{item.panelName}</td>
+                      <td className="py-2 px-3">
+                        <div className="font-medium skin-text">
+                          {isAr ? item.nameAr : item.nameEn}
+                          {item.isCustom && <span className="ms-1.5 text-[10px] px-1.5 py-0.5 rounded skin-accent-soft skin-accent-text">{isAr ? 'مخصص' : 'Custom'}</span>}
+                        </div>
+                        <div className="text-[11px] skin-text-subtle">{isAr ? item.nameEn : item.nameAr}</div>
+                      </td>
+                      <td className="py-2 px-2 font-mono-num" dir="ltr">{item.unit}</td>
+                      <td className="py-2 px-2 font-mono-num skin-text-subtle whitespace-nowrap" dir="ltr">{item.refLow ?? '—'} – {item.refHigh ?? '—'}</td>
+                      <td className="py-2 px-2 text-end whitespace-nowrap no-print">
+                        <button type="button" onClick={() => startEditCat(item)} className="inline-flex items-center gap-1 px-2 py-1 rounded border skin-border skin-text hover:skin-accent-text me-1 cursor-pointer">
+                          <Pencil className="w-3 h-3" />
+                        </button>
+                        {item.isCustom && (
+                          <button type="button" onClick={() => deleteCatItem(item.id)} className="p-1 text-red-600 rounded cursor-pointer align-middle">
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Lab Result Modal */}
+      {editingResult && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 no-print">
+          <div className="skin-bg-surface border skin-border rounded-xl w-full max-w-lg p-5 space-y-4">
+            <div className="flex items-center justify-between border-b skin-border pb-2.5">
+              <h3 className="text-sm font-semibold skin-text">{isAr ? 'تعديل نتيجة التحليل' : 'Edit Lab Result'}</h3>
+              <button type="button" onClick={() => setEditingResult(null)} className="skin-text-muted cursor-pointer"><X className="w-4 h-4" /></button>
+            </div>
+            <form onSubmit={saveEditResult} className="grid grid-cols-2 gap-3 text-xs">
+              <div className="col-span-2">
+                <label className="block skin-text-subtle mb-1">{isAr ? 'اسم التحليل' : 'Test Name'}</label>
+                <input required value={editForm.testName} onChange={(e) => setEditForm({ ...editForm, testName: e.target.value })} className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text" />
+              </div>
+              <div>
+                <label className="block skin-text-subtle mb-1">{isAr ? 'المجموعة' : 'Panel'}</label>
+                <input required value={editForm.panelName} onChange={(e) => setEditForm({ ...editForm, panelName: e.target.value })} className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text" />
+              </div>
+              <div>
+                <label className="block skin-text-subtle mb-1">{isAr ? 'تاريخ التحليل' : 'Test Date'}</label>
+                <input required type="date" value={editForm.testDate} onChange={(e) => setEditForm({ ...editForm, testDate: e.target.value })} className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text" />
+              </div>
+              <div>
+                <label className="block skin-text-subtle mb-1">{isAr ? 'القيمة' : 'Value'}</label>
+                <input required type="number" step="0.01" value={editForm.value} onChange={(e) => setEditForm({ ...editForm, value: e.target.value })} className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text font-mono-num" />
+              </div>
+              <div>
+                <label className="block skin-text-subtle mb-1">{isAr ? 'الوحدة' : 'Unit'}</label>
+                <input required value={editForm.unit} onChange={(e) => setEditForm({ ...editForm, unit: e.target.value })} className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text" dir="ltr" />
+              </div>
+              <div>
+                <label className="block skin-text-subtle mb-1">{isAr ? 'المدى الأدنى' : 'Ref Low'}</label>
+                <input type="number" step="0.01" value={editForm.refLow} onChange={(e) => setEditForm({ ...editForm, refLow: e.target.value })} className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text font-mono-num" />
+              </div>
+              <div>
+                <label className="block skin-text-subtle mb-1">{isAr ? 'المدى الأعلى' : 'Ref High'}</label>
+                <input type="number" step="0.01" value={editForm.refHigh} onChange={(e) => setEditForm({ ...editForm, refHigh: e.target.value })} className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text font-mono-num" />
+              </div>
+              <div className="col-span-2">
+                <label className="block skin-text-subtle mb-1">{isAr ? 'ملاحظات' : 'Notes'}</label>
+                <textarea rows={2} value={editForm.notes} onChange={(e) => setEditForm({ ...editForm, notes: e.target.value })} className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text" />
+              </div>
+              <div className="col-span-2 flex justify-end gap-2 pt-2 border-t skin-border">
+                <button type="button" onClick={() => setEditingResult(null)} className="px-4 py-1.5 rounded border skin-border cursor-pointer">{isAr ? 'إلغاء' : 'Cancel'}</button>
+                <button type="submit" className="px-4 py-1.5 rounded skin-accent-bg font-medium cursor-pointer">{isAr ? 'حفظ التعديل' : 'Save Changes'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

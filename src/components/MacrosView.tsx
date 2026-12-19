@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { CheckCircle2, AlertTriangle } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, Droplets, Pill, FlaskConical } from 'lucide-react';
 import type { Lang } from '../../shared/i18n.ts';
 import type { PatientRecord } from '../types.ts';
 import { calculateMacronutrients, type MacroInput } from '../../shared/clinicalEngine.ts';
+import { calculateFullNutrientProfile, type NutrientLine } from '../../shared/clinicalExtras.ts';
 
 interface MacrosViewProps {
   lang: Lang;
@@ -21,6 +22,7 @@ export const MacrosView: React.FC<MacrosViewProps> = ({ lang, selectedPatient, i
   const [carbsPct, setCarbsPct] = useState(45);
   const [fatPct, setFatPct] = useState(30);
   const [clinicalProfile, setClinicalProfile] = useState<MacroInput['clinicalProfile']>('general');
+  const [microTab, setMicroTab] = useState<'all' | NutrientLine['group']>('all');
 
   useEffect(() => {
     if (initialKcal > 0) setTargetKcal(initialKcal);
@@ -57,6 +59,17 @@ export const MacrosView: React.FC<MacrosViewProps> = ({ lang, selectedPatient, i
     clinicalProfile,
   });
 
+  const fullProfile = calculateFullNutrientProfile({
+    targetKcal: Number(targetKcal),
+    weightKg: Number(weightKg),
+    ageYears: Number(ageYears),
+    gender,
+    carbsG: res.carbs.grams,
+    fiberG: res.fiberGrams,
+    fatG: res.fat.grams,
+    clinicalProfile,
+  });
+
   const rows = [
     { name: lang === 'ar' ? 'البروتين (Protein)' : 'Protein', g: res.protein.grams, gkg: res.protein.gPerKg, kcal: res.protein.kcal, pct: res.protein.percent },
     { name: lang === 'ar' ? 'الكربوهيدرات (Carbohydrates)' : 'Carbohydrates', g: res.carbs.grams, gkg: res.carbs.gPerKg, kcal: res.carbs.kcal, pct: res.carbs.percent },
@@ -73,10 +86,34 @@ export const MacrosView: React.FC<MacrosViewProps> = ({ lang, selectedPatient, i
     { label: lang === 'ar' ? 'الحديد (Iron)' : 'Iron', val: `${res.ironMg} mg`, ref: 'DRI Age & Sex' },
   ];
 
+  const macroDetailCount = fullProfile.filter((x) => x.group === 'macro_detail').length;
+  const vitaminCount = fullProfile.filter((x) => x.group === 'vitamin').length;
+  const mineralCount = fullProfile.filter((x) => x.group === 'mineral').length;
+  const visibleProfile = microTab === 'all' ? fullProfile : fullProfile.filter((x) => x.group === microTab);
+
+  const groupMeta = (group: NutrientLine['group']) => {
+    if (group === 'macro_detail') {
+      return {
+        label: lang === 'ar' ? 'تفاصيل كبرى / دهون' : 'Macro / Fatty Acid',
+        badge: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800',
+      };
+    }
+    if (group === 'vitamin') {
+      return {
+        label: lang === 'ar' ? 'فيتامين' : 'Vitamin',
+        badge: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800',
+      };
+    }
+    return {
+      label: lang === 'ar' ? 'معدن / إلكتروليت' : 'Mineral',
+      badge: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800',
+    };
+  };
+
   return (
     <div className="space-y-5">
       <div className="skin-bg-surface border skin-border rounded-lg p-5 space-y-4">
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 text-xs">
           <div>
             <label className="block skin-text-subtle mb-1">{lang === 'ar' ? 'السعرات المستهدفة' : 'Target kcal'}</label>
             <input type="number" step="50" value={targetKcal} onChange={(e) => setTargetKcal(Number(e.target.value))} className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text font-mono-num" />
@@ -84,6 +121,17 @@ export const MacrosView: React.FC<MacrosViewProps> = ({ lang, selectedPatient, i
           <div>
             <label className="block skin-text-subtle mb-1">{lang === 'ar' ? 'الوزن (كجم)' : 'Weight (kg)'}</label>
             <input type="number" step="0.1" value={weightKg} onChange={(e) => setWeightKg(Number(e.target.value))} className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text font-mono-num" />
+          </div>
+          <div>
+            <label className="block skin-text-subtle mb-1">{lang === 'ar' ? 'العمر (سنة)' : 'Age (yrs)'}</label>
+            <input type="number" min={1} max={120} value={ageYears} onChange={(e) => setAgeYears(Number(e.target.value))} className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text font-mono-num" />
+          </div>
+          <div>
+            <label className="block skin-text-subtle mb-1">{lang === 'ar' ? 'النوع' : 'Sex'}</label>
+            <select value={gender} onChange={(e) => setGender(e.target.value as 'male' | 'female')} className="w-full px-2.5 py-1.5 rounded border skin-border skin-bg-surface skin-text">
+              <option value="male">{lang === 'ar' ? 'ذكر' : 'Male'}</option>
+              <option value="female">{lang === 'ar' ? 'أنثى' : 'Female'}</option>
+            </select>
           </div>
           <div>
             <label className="block skin-text-subtle mb-1">{lang === 'ar' ? 'الحالة الطبية' : 'Clinical Profile'}</label>
@@ -176,7 +224,7 @@ export const MacrosView: React.FC<MacrosViewProps> = ({ lang, selectedPatient, i
         </table>
       </div>
 
-      {/* Micronutrients & Hydration */}
+      {/* Key Micronutrients & Hydration Summary Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
         {micros.map((m, i) => (
           <div key={i} className="skin-bg-surface border skin-border rounded-lg p-4">
@@ -185,6 +233,97 @@ export const MacrosView: React.FC<MacrosViewProps> = ({ lang, selectedPatient, i
             <div className="text-[11px] skin-text-subtle mt-1">{m.ref}</div>
           </div>
         ))}
+      </div>
+
+      {/* Comprehensive 38-Nutrient Detailed Profile */}
+      <div className="skin-bg-surface border skin-border rounded-lg overflow-hidden">
+        <div className="p-4 border-b skin-border flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold skin-text flex items-center gap-2">
+              <FlaskConical className="w-4 h-4 skin-accent-text" />
+              {lang === 'ar' ? `الملف الشامل للمغذيات الكبرى والدقيقة (${fullProfile.length} عنصراً)` : `Comprehensive Macro & Micronutrient Profile (${fullProfile.length} Nutrients)`}
+            </h3>
+            <p className="text-xs skin-text-subtle mt-0.5">
+              {lang === 'ar'
+                ? 'يشمل تفاصيل الكربوهيدرات والألياف والأحماض الدهنية والسوائل + 13 فيتامين + 12 معدناً وفقاً لمعايير NASEM DRI.'
+                : 'Includes carb/fiber/fatty-acid fractions, hydration, 13 essential vitamins, and 12 minerals/electrolytes per NASEM DRI.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg skin-bg-surface-alt border skin-border text-xs no-print">
+            <button
+              type="button"
+              onClick={() => setMicroTab('all')}
+              className={`px-2.5 py-1 rounded font-medium cursor-pointer ${microTab === 'all' ? 'skin-accent-bg' : 'skin-text-muted'}`}
+            >
+              {lang === 'ar' ? `الكل (${fullProfile.length})` : `All (${fullProfile.length})`}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMicroTab('macro_detail')}
+              className={`px-2.5 py-1 rounded font-medium cursor-pointer inline-flex items-center gap-1 ${microTab === 'macro_detail' ? 'skin-accent-bg' : 'skin-text-muted'}`}
+            >
+              <Droplets className="w-3 h-3" />
+              {lang === 'ar' ? `الدهون والألياف (${macroDetailCount})` : `Fractions (${macroDetailCount})`}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMicroTab('vitamin')}
+              className={`px-2.5 py-1 rounded font-medium cursor-pointer inline-flex items-center gap-1 ${microTab === 'vitamin' ? 'skin-accent-bg' : 'skin-text-muted'}`}
+            >
+              <Pill className="w-3 h-3" />
+              {lang === 'ar' ? `الفيتامينات (${vitaminCount})` : `Vitamins (${vitaminCount})`}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMicroTab('mineral')}
+              className={`px-2.5 py-1 rounded font-medium cursor-pointer ${microTab === 'mineral' ? 'skin-accent-bg' : 'skin-text-muted'}`}
+            >
+              {lang === 'ar' ? `المعادن (${mineralCount})` : `Minerals (${mineralCount})`}
+            </button>
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="skin-bg-surface-alt border-b skin-border skin-text-subtle">
+                <th className="py-2.5 px-4 text-start font-medium">{lang === 'ar' ? 'العنصر الغذائي' : 'Nutrient'}</th>
+                <th className="py-2.5 px-4 text-start font-medium">{lang === 'ar' ? 'الفئة' : 'Category'}</th>
+                <th className="py-2.5 px-4 text-end font-medium">{lang === 'ar' ? 'الاحتياج / الحد اليومي' : 'Daily Target / Cap'}</th>
+                <th className="py-2.5 px-4 text-center font-medium">{lang === 'ar' ? 'الحد الأعلى (UL)' : 'Upper Limit (UL)'}</th>
+                <th className="py-2.5 px-4 text-start font-medium">{lang === 'ar' ? 'ملاحظات سريرية' : 'Clinical Note'}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visibleProfile.map((n) => {
+                const gm = groupMeta(n.group);
+                return (
+                  <tr key={n.key} className="border-b skin-border last:border-b-0 hover:skin-bg-surface-alt">
+                    <td className="py-2 px-4 font-medium skin-text whitespace-nowrap">
+                      {lang === 'ar' ? n.labelAr : n.labelEn}
+                      <span className="block text-[10px] skin-text-subtle font-normal">
+                        {lang === 'ar' ? n.labelEn : n.labelAr}
+                      </span>
+                    </td>
+                    <td className="py-2 px-4">
+                      <span className={`inline-block px-2 py-0.5 rounded border text-[10px] font-medium whitespace-nowrap ${gm.badge}`}>
+                        {gm.label}
+                      </span>
+                    </td>
+                    <td className="py-2 px-4 text-end font-mono-num font-bold skin-text whitespace-nowrap" dir="ltr">
+                      {n.value} {n.unit}
+                    </td>
+                    <td className="py-2 px-4 text-center font-mono-num text-[11px] skin-text-muted whitespace-nowrap" dir="ltr">
+                      {n.ul || '—'}
+                    </td>
+                    <td className="py-2 px-4 skin-text-subtle">
+                      {lang === 'ar' ? n.noteAr : n.noteEn}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

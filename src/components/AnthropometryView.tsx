@@ -10,7 +10,7 @@ import {
   ReferenceDot,
   Legend,
 } from 'recharts';
-import { Save, AlertTriangle } from 'lucide-react';
+import { Save, AlertTriangle, Activity } from 'lucide-react';
 import type { Lang } from '../../shared/i18n.ts';
 import type { PatientRecord } from '../types.ts';
 import {
@@ -18,6 +18,10 @@ import {
   getWhoGrowthCurve,
   type MetricResult,
 } from '../../shared/clinicalEngine.ts';
+import {
+  calculateExtendedAnthropometry,
+  type ExtendedMetric,
+} from '../../shared/clinicalExtras.ts';
 import { apiFetch } from '../api.ts';
 
 interface AnthropometryViewProps {
@@ -38,6 +42,10 @@ export const AnthropometryView: React.FC<AnthropometryViewProps> = ({
   const [waistCm, setWaistCm] = useState<string>('102');
   const [hipCm, setHipCm] = useState<string>('106');
   const [neckCm, setNeckCm] = useState<string>('41');
+  const [wristCm, setWristCm] = useState<string>('17.5');
+  const [muacCm, setMuacCm] = useState<string>('');
+  const [tricepsSkinfoldMm, setTricepsSkinfoldMm] = useState<string>('');
+  const [bodyFatPct, setBodyFatPct] = useState<string>('');
   const [prevWeightKg, setPrevWeightKg] = useState<string>('');
   const [daysSince, setDaysSince] = useState<string>('30');
   const [savedMsg, setSavedMsg] = useState('');
@@ -65,6 +73,20 @@ export const AnthropometryView: React.FC<AnthropometryViewProps> = ({
     neckCm: neckCm ? Number(neckCm) : undefined,
     previousWeightKg: prevWeightKg ? Number(prevWeightKg) : undefined,
     daysSincePrevious: daysSince ? Number(daysSince) : undefined,
+  });
+
+  const extendedMetrics: ExtendedMetric[] = calculateExtendedAnthropometry({
+    gender,
+    ageYears: Number(ageYears),
+    heightCm: Number(heightCm),
+    weightKg: Number(weightKg),
+    waistCm: waistCm ? Number(waistCm) : undefined,
+    hipCm: hipCm ? Number(hipCm) : undefined,
+    neckCm: neckCm ? Number(neckCm) : undefined,
+    wristCm: wristCm ? Number(wristCm) : undefined,
+    muacCm: muacCm ? Number(muacCm) : undefined,
+    tricepsSkinfoldMm: tricepsSkinfoldMm ? Number(tricepsSkinfoldMm) : undefined,
+    bodyFatPct: bodyFatPct ? Number(bodyFatPct) : (result.estimatedBodyFatUsNavy.value ?? undefined),
   });
 
   const growthCurve = result.isPediatric && ageYears >= 5 && ageYears <= 19 ? getWhoGrowthCurve(gender) : null;
@@ -120,7 +142,7 @@ export const AnthropometryView: React.FC<AnthropometryViewProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold skin-text">
-              {lang === 'ar' ? 'بيانات القياسات الجسمانية' : 'Anthropometric Measurements Input'}
+              {lang === 'ar' ? 'بيانات القياسات الجسمانية الموسّعة' : 'Extended Anthropometric Measurements Input'}
             </h2>
             <p className="text-xs skin-text-subtle">
               {selectedPatient
@@ -132,7 +154,7 @@ export const AnthropometryView: React.FC<AnthropometryViewProps> = ({
             <button
               type="button"
               onClick={saveToPatient}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md skin-accent-bg cursor-pointer"
+              className="no-print inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md skin-accent-bg cursor-pointer"
             >
               <Save className="w-3.5 h-3.5" />
               {lang === 'ar' ? 'حفظ في ملف المريض' : 'Save to Patient Chart'}
@@ -183,6 +205,26 @@ export const AnthropometryView: React.FC<AnthropometryViewProps> = ({
           </div>
         </div>
 
+        {/* Optional Extended Body Composition Inputs */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs pt-3 border-t skin-border">
+          <div>
+            <label className="block skin-text-subtle mb-1">{lang === 'ar' ? 'محيط المعصم (سم) — اختياري' : 'Wrist Circumference (cm, opt.)'}</label>
+            <input type="number" step="0.1" placeholder="e.g. 17.5" value={wristCm} onChange={(e) => setWristCm(e.target.value)} className="w-full px-2 py-1.5 rounded border skin-border skin-bg-surface skin-text font-mono-num" />
+          </div>
+          <div>
+            <label className="block skin-text-subtle mb-1">{lang === 'ar' ? 'محيط منتصف العضد MUAC (سم)' : 'MUAC (cm, opt.)'}</label>
+            <input type="number" step="0.1" placeholder="e.g. 30" value={muacCm} onChange={(e) => setMuacCm(e.target.value)} className="w-full px-2 py-1.5 rounded border skin-border skin-bg-surface skin-text font-mono-num" />
+          </div>
+          <div>
+            <label className="block skin-text-subtle mb-1">{lang === 'ar' ? 'طية العضلة ثلاثية الرؤوس (مم)' : 'Triceps Skinfold TSF (mm, opt.)'}</label>
+            <input type="number" step="0.5" placeholder="e.g. 15" value={tricepsSkinfoldMm} onChange={(e) => setTricepsSkinfoldMm(e.target.value)} className="w-full px-2 py-1.5 rounded border skin-border skin-bg-surface skin-text font-mono-num" />
+          </div>
+          <div>
+            <label className="block skin-text-subtle mb-1">{lang === 'ar' ? 'نسبة الدهون (إن وجدت من InBody %)' : 'Measured Body Fat % (opt.)'}</label>
+            <input type="number" step="0.1" placeholder="InBody / DEXA %" value={bodyFatPct} onChange={(e) => setBodyFatPct(e.target.value)} className="w-full px-2 py-1.5 rounded border skin-border skin-bg-surface skin-text font-mono-num" />
+          </div>
+        </div>
+
         {result.isPediatric && (
           <div className="flex items-center gap-2 p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-xs text-amber-800 dark:text-amber-300">
             <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -195,8 +237,13 @@ export const AnthropometryView: React.FC<AnthropometryViewProps> = ({
         )}
       </div>
 
-      {/* Results Scientific Table */}
+      {/* Core Results Scientific Table */}
       <div className="skin-bg-surface border skin-border rounded-lg overflow-hidden">
+        <div className="px-4 py-3 border-b skin-border">
+          <h3 className="text-sm font-semibold skin-text">
+            {lang === 'ar' ? 'المؤشرات الجسمانية الأساسية (11 مؤشراً)' : 'Core Anthropometric Indices (11 Metrics)'}
+          </h3>
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead>
@@ -236,6 +283,52 @@ export const AnthropometryView: React.FC<AnthropometryViewProps> = ({
                   </td>
                 </tr>
               )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Extended Anthropometric Indices Table */}
+      <div className="skin-bg-surface border skin-border rounded-lg overflow-hidden">
+        <div className="px-4 py-3 border-b skin-border flex items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold skin-text flex items-center gap-2">
+              <Activity className="w-4 h-4 skin-accent-text" />
+              {lang === 'ar' ? `المؤشرات الجسمانية المتقدمة (${extendedMetrics.length} معادلة)` : `Extended Anthropometric & Body Composition Indices (${extendedMetrics.length})`}
+            </h3>
+            <p className="text-xs skin-text-subtle mt-0.5">
+              {lang === 'ar'
+                ? 'تشمل Hamwi، Miller، Boer، James، Hume، FFMI، FMI، Ponderal، BAI، Conicity، ABSI، حجم الهيكل العظمي، MUAC، وcMAMA.'
+                : 'Includes Hamwi, Miller, Boer, James, Hume, FFMI, FMI, Ponderal, BAI, Conicity, ABSI, Frame Size, MUAC, and cMAMA.'}
+            </p>
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="skin-bg-surface-alt border-b skin-border skin-text-subtle">
+                <th className="py-2.5 px-4 text-start font-medium">{lang === 'ar' ? 'المؤشر المتقدم' : 'Extended Metric'}</th>
+                <th className="py-2.5 px-4 text-end font-medium">{lang === 'ar' ? 'النتيجة' : 'Value'}</th>
+                <th className="py-2.5 px-4 text-start font-medium">{lang === 'ar' ? 'التفسير السريري' : 'Clinical Interpretation'}</th>
+                <th className="py-2.5 px-4 text-start font-medium">{lang === 'ar' ? 'المعادلة والمصدر' : 'Formula & Reference'}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {extendedMetrics.map((m) => (
+                <tr key={m.id} className="border-b skin-border last:border-b-0 hover:skin-bg-surface-alt">
+                  <td className="py-2.5 px-4 font-medium skin-text whitespace-nowrap">{m.title[lang]}</td>
+                  <td className="py-2.5 px-4 text-end font-mono-num font-semibold skin-text whitespace-nowrap" dir="ltr">
+                    {m.value !== null ? `${m.value} ${m.unit}` : '—'}
+                  </td>
+                  <td className={`py-2.5 px-4 font-medium ${statusTextClass(m.status)}`}>
+                    {m.classification[lang]}
+                  </td>
+                  <td className="py-2.5 px-4 skin-text-subtle">
+                    <div className="font-mono text-[11px]" dir="ltr">{m.formula}</div>
+                    <div className="text-[11px]">{m.reference}</div>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>

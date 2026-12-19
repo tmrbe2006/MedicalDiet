@@ -16,6 +16,8 @@ interface ProtocolsViewProps {
 export const ProtocolsView: React.FC<ProtocolsViewProps> = ({ lang }) => {
   const [protocols, setProtocols] = useState<ProtocolDto[]>([]);
   const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [highRiskOnly, setHighRiskOnly] = useState(false);
   const [selectedId, setSelectedId] = useState<string>('obesity');
   const [customNotes, setCustomNotes] = useState('');
   const [savedMsg, setSavedMsg] = useState('');
@@ -31,7 +33,11 @@ export const ProtocolsView: React.FC<ProtocolsViewProps> = ({ lang }) => {
     });
   }, []);
 
+  const categories = Array.from(new Set(protocols.map((p) => p.category))).sort();
+
   const filtered = protocols.filter((p) => {
+    if (categoryFilter !== 'all' && p.category !== categoryFilter) return false;
+    if (highRiskOnly && !p.highRisk) return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
     return p.nameEn.toLowerCase().includes(q) || p.nameAr.toLowerCase().includes(q) || p.category.toLowerCase().includes(q);
@@ -76,11 +82,15 @@ export const ProtocolsView: React.FC<ProtocolsViewProps> = ({ lang }) => {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-      {/* Left Protocol List (25 Conditions) */}
-      <div className="lg:col-span-4 skin-bg-surface border skin-border rounded-lg flex flex-col max-h-[760px]">
+      {/* Left Protocol List (43+ Conditions) */}
+      <div className="lg:col-span-4 skin-bg-surface border skin-border rounded-lg flex flex-col max-h-[760px] no-print">
         <div className="p-3 border-b skin-border space-y-2">
-          <div className="text-xs font-semibold skin-text">
-            {lang === 'ar' ? `بروتوكولات التغذية العلاجية (${protocols.length} حالة)` : `MNT Clinical Library (${protocols.length} Conditions)`}
+          <div className="text-xs font-semibold skin-text flex items-center justify-between">
+            <span>{lang === 'ar' ? `بروتوكولات التغذية العلاجية (${filtered.length}/${protocols.length})` : `MNT Library (${filtered.length}/${protocols.length})`}</span>
+            <label className="inline-flex items-center gap-1 text-[11px] font-normal skin-text-muted cursor-pointer">
+              <input type="checkbox" checked={highRiskOnly} onChange={(e) => setHighRiskOnly(e.target.checked)} />
+              <span>{lang === 'ar' ? 'عالية الخطورة' : 'High Risk'}</span>
+            </label>
           </div>
           <div className="relative">
             <Search className="w-3.5 h-3.5 skin-text-subtle absolute top-1/2 -translate-y-1/2 start-2.5" />
@@ -91,6 +101,16 @@ export const ProtocolsView: React.FC<ProtocolsViewProps> = ({ lang }) => {
               className="w-full ps-8 pe-2.5 py-1.5 text-xs rounded border skin-border skin-bg-surface skin-text"
             />
           </div>
+          <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            className="w-full px-2.5 py-1.5 text-xs rounded border skin-border skin-bg-surface skin-text"
+          >
+            <option value="all">{lang === 'ar' ? `جميع التخصصات (${categories.length})` : `All Specialties (${categories.length})`}</option>
+            {categories.map((cat) => (
+              <option key={cat} value={cat}>{cat}</option>
+            ))}
+          </select>
         </div>
         <div className="overflow-y-auto divide-y skin-border">
           {filtered.map((p) => (

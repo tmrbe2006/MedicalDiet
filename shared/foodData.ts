@@ -8,6 +8,9 @@
  *  - Saudi/Gulf Food Composition references (KSU / FAO) for traditional Gulf dishes
  */
 
+import { EXTRA_FOODS_SEED, FOOD_COUNTRIES } from './extraFoods.ts';
+export { FOOD_COUNTRIES };
+
 export interface FoodCategoryDef {
   id: string;
   nameEn: string;
@@ -181,4 +184,5 @@ export const FOOD_DATABASE_SEED: FoodItemSeed[] = [
   { code: 'INT-003', nameAr: 'تبولة شامية (خفيفة الزيت)', nameEn: 'Tabbouleh salad (parsley, tomato, bulgur)', categoryId: 'international', exchangeGroup: 'vegetable', calories: 105, protein: 2.5, carbs: 12.1, fat: 5.5, saturatedFat: 0.8, fiber: 3.1, sugar: 1.7, sodium: 185, potassium: 295, calcium: 42, iron: 1.8, servingSizeG: 120, servingLabelEn: '1 cup (120 g)', servingLabelAr: 'كوب (120 جم)', ediblePortionPct: 100, allergens: ['gluten'], countries: ['EG', 'SA', 'AE', 'INTL'], budgetTier: 'low', mealSlots: ['lunch', 'dinner'], source: GULF, sourceRef: 'FAO-EMR-TB01', updatedAt: D_REG },
   { code: 'INT-004', nameAr: 'بذور شيا جافة', nameEn: 'Chia seeds, dried', categoryId: 'international', exchangeGroup: 'fat', calories: 486, protein: 16.5, carbs: 42.1, fat: 30.7, saturatedFat: 3.3, fiber: 34.4, sugar: 0, sodium: 16, potassium: 407, calcium: 631, iron: 7.7, servingSizeG: 15, servingLabelEn: '1 tbsp (15 g)', servingLabelAr: 'ملعقة كبيرة (15 جم)', ediblePortionPct: 100, allergens: [], countries: ['SA', 'AE', 'EG', 'INTL'], budgetTier: 'high', mealSlots: ['breakfast', 'snack'], source: U, sourceRef: 'FDC 170554', updatedAt: D_U },
   { code: 'INT-005', nameAr: 'شوربة عدس أحمر', nameEn: 'Red lentil soup (light oil)', categoryId: 'international', exchangeGroup: 'starch', calories: 82, protein: 4.9, carbs: 12.8, fat: 1.2, saturatedFat: 0.2, fiber: 3.6, sugar: 1.6, sodium: 230, potassium: 215, calcium: 18, iron: 1.5, servingSizeG: 240, servingLabelEn: '1 bowl (240 g)', servingLabelAr: 'طبق شوربة (240 جم)', ediblePortionPct: 100, allergens: [], countries: ['EG', 'SA', 'AE', 'INTL'], budgetTier: 'low', mealSlots: ['lunch', 'dinner'], source: NNI, sourceRef: 'EG-NNI-LS01', updatedAt: D_REG },
+  ...EXTRA_FOODS_SEED,
 ];

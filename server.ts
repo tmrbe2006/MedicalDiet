@@ -19,7 +19,17 @@ import {
 } from './shared/clinicalEngine.ts';
 import { generateRuleBasedMealPlan } from './shared/mealAssistant.ts';
 import { detectDrugNutrientInteractions } from './shared/medications.ts';
-import { FOOD_DATABASE_SEED } from './shared/foodData.ts';
+import { FOOD_DATABASE_SEED, FOOD_COUNTRIES } from './shared/foodData.ts';
+import { SCREEN_PERMISSION_REGISTRY, getBaselineRolePermissions } from './shared/permissionsRegistry.ts';
+import { evaluateSafeFormula, extractFormulaVariables } from './shared/safeFormula.ts';
+import {
+  getBackupSchedule,
+  saveBackupSchedule,
+  performSqliteBackup,
+  listSqliteBackups,
+  resolveBackupDir,
+  startBackupScheduler,
+} from './server/backupScheduler.ts';
 import { runAllScientificTests } from './tests/scientific.test.ts';
 
 // Run SQLite schema migrations & seed reference datasets on boot
@@ -292,7 +302,7 @@ app.get('/api/dashboard', requireAuth, (req, res) => {
   const newPatients = (db.prepare(`SELECT COUNT(*) as c FROM patients WHERE tenant_id = ? AND created_at >= date('now', '-30 days')`).get(tid) as { c: number }).c;
   const activeMealPlans = (db.prepare(`SELECT COUNT(*) as c FROM diet_plans WHERE tenant_id = ? AND status = 'active' AND is_template = 0`).get(tid) as { c: number }).c;
 
-  const patients = db.prepare(`SELECT id, full_name, patient_code, gender, dob, height_cm, current_weight_kg, target_weight_kg, next_appointment, status FROM patients WHERE tenant_id = ? AND status = 'active'`).all(tid) as Array<Record<string, unknown>>;
+  const patients = db.prepare(`SELECT id, full_name, patient_code, gender, dob, height_cm, current_weight_kg, target_weight_kg, current_diseases, next_appointment, status FROM patients WHERE tenant_id = ? AND status = 'active'`).all(tid) as Array<Record<string, unknown>>;
 
   let bmiSum = 0;
   let bmiCount = 0;
@@ -301,14 +311,26 @@ app.get('/api/dashboard', requireAuth, (req, res) => {
   let followUpDue = 0;
   const todayStr = new Date().toISOString().slice(0, 10);
   const bmiBuckets = { under: 0, normal: 0, over: 0, obese: 0 };
+  const genderBuckets = { male: 0, female: 0 };
+  const ageBuckets = { ped: 0, young: 0, adult: 0, middle: 0, senior: 0 };
+  const diseaseCounts = new Map<string, number>();
 
   const upcoming: Array<{ id: string; code: string; name: string; date: string }> = [];
 
   for (const p of patients) {
+    if (p.gender === 'male') genderBuckets.male++;
+    else genderBuckets.female++;
+
     const h = Number(p.height_cm) / 100;
     const w = Number(p.current_weight_kg);
     const tw = p.target_weight_kg ? Number(p.target_weight_kg) : null;
     const age = computeAgeYears(p.dob as string);
+    if (age < 18) ageBuckets.ped++;
+    else if (age < 30) ageBuckets.young++;
+    else if (age < 45) ageBuckets.adult++;
+    else if (age < 60) ageBuckets.middle++;
+    else ageBuckets.senior++;
+
     if (h > 0 && age >= 18) {
       const bmi = w / (h * h);
       bmiSum += bmi;
@@ -321,6 +343,10 @@ app.get('/api/dashboard', requireAuth, (req, res) => {
     if (tw !== null) {
       if (tw < w) lossCount++;
       else if (tw > w) gainCount++;
+    }
+    const rawDiseases = String(p.current_diseases || '').split(',').map((s) => s.trim()).filter(Boolean);
+    for (const d of rawDiseases) {
+      diseaseCounts.set(d, (diseaseCounts.get(d) || 0) + 1);
     }
     const nextApp = p.next_appointment as string | null;
     if (nextApp) {
@@ -335,8 +361,65 @@ app.get('/api/dashboard', requireAuth, (req, res) => {
     FROM patient_visits v JOIN patients p ON p.id = v.patient_id
     WHERE v.tenant_id = ?
     ORDER BY v.visit_date ASC
-    LIMIT 20
+    LIMIT 30
   `).all(tid);
+
+  const visitsByMonth = db.prepare(`
+    SELECT substr(visit_date, 1, 7) as month, COUNT(*) as visits, ROUND(AVG(compliance_pct), 0) as avgCompliance
+    FROM patient_visits
+    WHERE tenant_id = ?
+    GROUP BY substr(visit_date, 1, 7)
+    ORDER BY month ASC
+    LIMIT 12
+  `).all(tid);
+
+  const labFlagsRows = db.prepare(`
+    SELECT flag, COUNT(*) as count FROM laboratory_results WHERE tenant_id = ? GROUP BY flag
+  `).all(tid) as Array<{ flag: string; count: number }>;
+  const labFlagMap = { normal: 0, high: 0, low: 0 };
+  for (const r of labFlagsRows) {
+    if (r.flag === 'high') labFlagMap.high = Number(r.count);
+    else if (r.flag === 'low') labFlagMap.low = Number(r.count);
+    else labFlagMap.normal += Number(r.count);
+  }
+  const totalAbnormalLabs = labFlagMap.high + labFlagMap.low;
+
+  const planCalRows = db.prepare(`
+    SELECT target_kcal FROM diet_plans WHERE tenant_id = ? AND is_template = 0
+  `).all(tid) as Array<{ target_kcal: number }>;
+  const calBuckets = { lt1500: 0, b1500_2000: 0, b2000_2500: 0, gt2500: 0 };
+  for (const r of planCalRows) {
+    const k = Number(r.target_kcal || 0);
+    if (k < 1500) calBuckets.lt1500++;
+    else if (k < 2000) calBuckets.b1500_2000++;
+    else if (k < 2500) calBuckets.b2000_2500++;
+    else calBuckets.gt2500++;
+  }
+
+  const allFoods = getAllFoodsForTenant(tid);
+  const countryMap = new Map<string, number>();
+  for (const f of allFoods) {
+    for (const c of f.countries) {
+      countryMap.set(c, (countryMap.get(c) || 0) + 1);
+    }
+  }
+  const foodsByCountry = FOOD_COUNTRIES.map((c) => ({
+    code: c.code,
+    nameAr: c.ar,
+    nameEn: c.en,
+    count: countryMap.get(c.code) || 0,
+  })).filter((x) => x.count > 0);
+
+  const protocolCount = (db.prepare(`SELECT COUNT(*) as c FROM nutrition_protocols`).get() as { c: number }).c;
+  const exchangeGroupCount = (db.prepare(`SELECT COUNT(*) as c FROM food_exchanges`).get() as { c: number }).c;
+  const labCatalogCount = (db.prepare(`SELECT COUNT(*) as c FROM lab_catalog WHERE tenant_id IS NULL OR tenant_id = ?`).get(tid) as { c: number }).c;
+  const customEquationCount = (db.prepare(`SELECT COUNT(*) as c FROM custom_equations WHERE tenant_id = ?`).get(tid) as { c: number }).c;
+  const backupSchedule = getBackupSchedule(tid);
+
+  const topDiseases = Array.from(diseaseCounts.entries())
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 8);
 
   res.json({
     kpis: {
@@ -349,6 +432,12 @@ app.get('/api/dashboard', requireAuth, (req, res) => {
       averageBmi: bmiCount > 0 ? +(bmiSum / bmiCount).toFixed(1) : null,
       activeMealPlans,
       upcomingAppointmentsCount: upcoming.length,
+      totalAbnormalLabs,
+      foodsCount: allFoods.length,
+      protocolCount,
+      exchangeGroupCount,
+      labCatalogCount,
+      customEquationCount,
     },
     bmiDistribution: [
       { category: 'Underweight', categoryAr: 'نقص وزن', count: bmiBuckets.under },
@@ -356,6 +445,37 @@ app.get('/api/dashboard', requireAuth, (req, res) => {
       { category: 'Overweight', categoryAr: 'زيادة وزن', count: bmiBuckets.over },
       { category: 'Obese', categoryAr: 'سمنة', count: bmiBuckets.obese },
     ],
+    genderDistribution: [
+      { name: 'Male', nameAr: 'ذكور', value: genderBuckets.male },
+      { name: 'Female', nameAr: 'إناث', value: genderBuckets.female },
+    ],
+    ageDistribution: [
+      { group: '<18', groupAr: 'أطفال ومراهقون', count: ageBuckets.ped },
+      { group: '18-29', groupAr: '18–29', count: ageBuckets.young },
+      { group: '30-44', groupAr: '30–44', count: ageBuckets.adult },
+      { group: '45-59', groupAr: '45–59', count: ageBuckets.middle },
+      { group: '60+', groupAr: '60+', count: ageBuckets.senior },
+    ],
+    topDiseases,
+    visitsByMonth,
+    labFlagsSummary: [
+      { status: 'Normal', statusAr: 'طبيعي', value: labFlagMap.normal },
+      { status: 'High', statusAr: 'مرتفع', value: labFlagMap.high },
+      { status: 'Low', statusAr: 'منخفض', value: labFlagMap.low },
+    ],
+    mealPlanCalories: [
+      { bucket: '<1500 kcal', count: calBuckets.lt1500 },
+      { bucket: '1500-1999', count: calBuckets.b1500_2000 },
+      { bucket: '2000-2499', count: calBuckets.b2000_2500 },
+      { bucket: '2500+', count: calBuckets.gt2500 },
+    ],
+    foodsByCountry,
+    backupStatus: {
+      enabled: backupSchedule.enabled,
+      frequency: backupSchedule.frequency,
+      lastRunAt: backupSchedule.lastRunAt,
+      lastStatus: backupSchedule.lastStatus,
+    },
     recentVisits,
     upcomingAppointments: upcoming.slice(0, 6),
   });
@@ -565,12 +685,18 @@ app.get('/api/foods/categories', requireAuth, (_req, res) => {
   res.json(db.prepare(`SELECT * FROM food_categories ORDER BY name_en`).all());
 });
 
+app.get('/api/foods/countries', requireAuth, (_req, res) => {
+  res.json(FOOD_COUNTRIES);
+});
+
 app.get('/api/foods', requireAuth, (req, res) => {
   const all = getAllFoodsForTenant(req.user!.tenantId);
   const category = String(req.query.category || 'all');
+  const country = String(req.query.country || 'all');
   const q = String(req.query.q || '').trim().toLowerCase();
   const filtered = all.filter((f) => {
     if (category !== 'all' && f.categoryId !== category) return false;
+    if (country !== 'all' && !f.countries.includes(country)) return false;
     if (q && !f.nameAr.toLowerCase().includes(q) && !f.nameEn.toLowerCase().includes(q) && !f.code.toLowerCase().includes(q)) return false;
     return true;
   });
@@ -768,8 +894,141 @@ app.post('/api/labs', requireAuth, requirePermission('labs', 'create'), (req, re
   res.status(201).json({ id, flag });
 });
 
+app.put('/api/labs/:id', requireAuth, requirePermission('labs', 'edit'), (req, res) => {
+  const tid = req.user!.tenantId;
+  const { testDate, panelName, testName, value, unit, refLow, refHigh, notes } = req.body;
+  const numVal = Number(value);
+  if (!Number.isFinite(numVal)) {
+    res.status(400).json({ error: 'Numeric value is required' });
+    return;
+  }
+  let flag = 'normal';
+  const lowNum = refLow !== null && refLow !== undefined && refLow !== '' ? Number(refLow) : null;
+  const highNum = refHigh !== null && refHigh !== undefined && refHigh !== '' ? Number(refHigh) : null;
+  if (lowNum !== null && Number.isFinite(lowNum) && numVal < lowNum) flag = 'low';
+  else if (highNum !== null && Number.isFinite(highNum) && numVal > highNum) flag = 'high';
+
+  const result = db.prepare(`
+    UPDATE laboratory_results
+    SET test_date = ?, panel_name = ?, test_name = ?, value = ?, unit = ?, ref_low = ?, ref_high = ?, flag = ?, notes = ?
+    WHERE id = ? AND tenant_id = ?
+  `).run(
+    String(testDate || new Date().toISOString().slice(0, 10)),
+    String(panelName || 'General'),
+    String(testName || ''),
+    numVal,
+    String(unit || ''),
+    lowNum,
+    highNum,
+    flag,
+    String(notes || ''),
+    req.params.id,
+    tid,
+  );
+  if (result.changes === 0) {
+    res.status(404).json({ error: 'Lab result not found' });
+    return;
+  }
+  writeAuditLog(tid, req.user!.id, req.user!.fullName, 'UPDATE', 'lab', req.params.id, `${testName}=${numVal} ${unit}`);
+  res.json({ ok: true, flag });
+});
+
 app.delete('/api/labs/:id', requireAuth, requirePermission('labs', 'delete'), (req, res) => {
   db.prepare(`DELETE FROM laboratory_results WHERE id = ? AND tenant_id = ?`).run(req.params.id, req.user!.tenantId);
+  res.json({ ok: true });
+});
+
+// ---------- Lab Catalog CRUD (Add / Edit / Delete Test Definitions) ----------
+const labCatalogSchema = z.object({
+  panelName: z.string().min(1).max(80),
+  nameEn: z.string().min(1).max(120),
+  nameAr: z.string().min(1).max(120),
+  unit: z.string().min(1).max(40),
+  refLow: z.number().nullable().optional(),
+  refHigh: z.number().nullable().optional(),
+  clinicalNote: z.string().max(400).optional().default(''),
+});
+
+app.get('/api/lab-catalog', requireAuth, (req, res) => {
+  const tid = req.user!.tenantId;
+  const rows = db.prepare(`
+    SELECT * FROM lab_catalog
+    WHERE tenant_id IS NULL OR tenant_id = ?
+    ORDER BY panel_name, name_en
+  `).all(tid) as Array<Record<string, unknown>>;
+  res.json(rows.map((r) => ({
+    id: String(r.id),
+    panelName: String(r.panel_name),
+    nameEn: String(r.name_en),
+    nameAr: String(r.name_ar),
+    unit: String(r.unit),
+    refLow: r.ref_low === null || r.ref_low === undefined ? null : Number(r.ref_low),
+    refHigh: r.ref_high === null || r.ref_high === undefined ? null : Number(r.ref_high),
+    clinicalNote: String(r.clinical_note || ''),
+    isCustom: Boolean(r.tenant_id),
+  })));
+});
+
+app.post('/api/lab-catalog', requireAuth, requirePermission('labs', 'create'), (req, res) => {
+  const parsed = labCatalogSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid lab definition', details: parsed.error.flatten() });
+    return;
+  }
+  const d = parsed.data;
+  const id = `lc_c_${crypto.randomUUID().slice(0, 8)}`;
+  db.prepare(`
+    INSERT INTO lab_catalog (id, tenant_id, panel_name, name_en, name_ar, unit, ref_low, ref_high, clinical_note)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(id, req.user!.tenantId, d.panelName, d.nameEn, d.nameAr, d.unit, d.refLow ?? null, d.refHigh ?? null, d.clinicalNote);
+  writeAuditLog(req.user!.tenantId, req.user!.id, req.user!.fullName, 'CREATE', 'lab_catalog', id, d.nameEn);
+  res.status(201).json({ id });
+});
+
+app.put('/api/lab-catalog/:id', requireAuth, requirePermission('labs', 'edit'), (req, res) => {
+  const tid = req.user!.tenantId;
+  const parsed = labCatalogSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid lab definition', details: parsed.error.flatten() });
+    return;
+  }
+  const d = parsed.data;
+  const existing = db.prepare(`SELECT tenant_id FROM lab_catalog WHERE id = ?`).get(req.params.id) as { tenant_id: string | null } | undefined;
+  if (!existing) {
+    res.status(404).json({ error: 'Lab catalog item not found' });
+    return;
+  }
+  if (existing.tenant_id === null) {
+    // Allow clinic to create a custom copy when editing a global test without altering other tenants
+    const newId = `lc_c_${crypto.randomUUID().slice(0, 8)}`;
+    db.prepare(`
+      INSERT INTO lab_catalog (id, tenant_id, panel_name, name_en, name_ar, unit, ref_low, ref_high, clinical_note)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(newId, tid, d.panelName, d.nameEn, d.nameAr, d.unit, d.refLow ?? null, d.refHigh ?? null, d.clinicalNote);
+    writeAuditLog(tid, req.user!.id, req.user!.fullName, 'CUSTOMIZE', 'lab_catalog', newId, d.nameEn);
+    res.json({ ok: true, id: newId, cloned: true });
+    return;
+  }
+  if (existing.tenant_id !== tid) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
+  db.prepare(`
+    UPDATE lab_catalog SET panel_name = ?, name_en = ?, name_ar = ?, unit = ?, ref_low = ?, ref_high = ?, clinical_note = ?
+    WHERE id = ? AND tenant_id = ?
+  `).run(d.panelName, d.nameEn, d.nameAr, d.unit, d.refLow ?? null, d.refHigh ?? null, d.clinicalNote, req.params.id, tid);
+  writeAuditLog(tid, req.user!.id, req.user!.fullName, 'UPDATE', 'lab_catalog', req.params.id, d.nameEn);
+  res.json({ ok: true, id: req.params.id });
+});
+
+app.delete('/api/lab-catalog/:id', requireAuth, requirePermission('labs', 'delete'), (req, res) => {
+  const tid = req.user!.tenantId;
+  const result = db.prepare(`DELETE FROM lab_catalog WHERE id = ? AND tenant_id = ?`).run(req.params.id, tid);
+  if (result.changes === 0) {
+    res.status(404).json({ error: 'Only custom clinic lab definitions can be deleted' });
+    return;
+  }
+  writeAuditLog(tid, req.user!.id, req.user!.fullName, 'DELETE', 'lab_catalog', req.params.id, '');
   res.json({ ok: true });
 });
 
@@ -922,6 +1181,444 @@ app.get('/api/backup/db-info', requireAuth, requirePermission('audit', 'view'), 
   res.json({ engine: 'SQLite (WAL Mode)', fileName: path.basename(DB_FILE_PATH), sizeBytes: stats ? stats.size : 0, updatedAt: stats ? stats.mtime.toISOString() : null });
 });
 
+// ---------- Clinic / Medical Center Profile ----------
+const clinicProfileSchema = z.object({
+  clinicName: z.string().min(1).max(160),
+  subtitle: z.string().max(200).optional().default(''),
+  phone: z.string().max(60).optional().default(''),
+  email: z.string().max(160).optional().default(''),
+  address: z.string().max(300).optional().default(''),
+  website: z.string().max(200).optional().default(''),
+  licenseNo: z.string().max(100).optional().default(''),
+  taxNo: z.string().max(100).optional().default(''),
+  footerNote: z.string().max(400).optional().default(''),
+  logoDataUrl: z.string().max(600_000).optional().default(''),
+});
+
+app.get('/api/clinic-profile', requireAuth, (req, res) => {
+  const tid = req.user!.tenantId;
+  const row = db.prepare(`SELECT * FROM clinic_profiles WHERE tenant_id = ?`).get(tid) as Record<string, unknown> | undefined;
+  const tenant = db.prepare(`SELECT name, address, phone, license_key FROM tenants WHERE id = ?`).get(tid) as Record<string, unknown> | undefined;
+  const settings = db.prepare(`SELECT clinic_header, nutritionist_title FROM app_settings WHERE tenant_id = ?`).get(tid) as Record<string, unknown> | undefined;
+
+  res.json({
+    clinicName: String(row?.clinic_name || tenant?.name || settings?.clinic_header || 'Medical Diet Calculator Clinic'),
+    subtitle: String(row?.subtitle || settings?.nutritionist_title || 'Clinical Nutrition & Diet Therapy Center'),
+    phone: String(row?.phone || tenant?.phone || ''),
+    email: String(row?.email || ''),
+    address: String(row?.address || tenant?.address || ''),
+    website: String(row?.website || ''),
+    licenseNo: String(row?.license_no || tenant?.license_key || ''),
+    taxNo: String(row?.tax_no || ''),
+    footerNote: String(row?.footer_note || ''),
+    logoDataUrl: String(row?.logo_data_url || ''),
+  });
+});
+
+app.put('/api/clinic-profile', requireAuth, (req, res) => {
+  if (!['owner', 'administrator'].includes(req.user!.roleId)) {
+    res.status(403).json({ error: 'Only Owner or Administrator can update clinic profile' });
+    return;
+  }
+  const parsed = clinicProfileSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid clinic profile data', details: parsed.error.flatten() });
+    return;
+  }
+  const d = parsed.data;
+  if (d.logoDataUrl && !/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(d.logoDataUrl)) {
+    res.status(400).json({ error: 'Logo must be a valid PNG, JPEG, WebP, or GIF image' });
+    return;
+  }
+  const tid = req.user!.tenantId;
+  db.prepare(`
+    INSERT INTO clinic_profiles (tenant_id, clinic_name, subtitle, phone, email, address, website, license_no, tax_no, footer_note, logo_data_url, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+    ON CONFLICT(tenant_id) DO UPDATE SET
+      clinic_name = excluded.clinic_name,
+      subtitle = excluded.subtitle,
+      phone = excluded.phone,
+      email = excluded.email,
+      address = excluded.address,
+      website = excluded.website,
+      license_no = excluded.license_no,
+      tax_no = excluded.tax_no,
+      footer_note = excluded.footer_note,
+      logo_data_url = excluded.logo_data_url,
+      updated_at = datetime('now')
+  `).run(tid, d.clinicName, d.subtitle, d.phone, d.email, d.address, d.website, d.licenseNo, d.taxNo, d.footerNote, d.logoDataUrl);
+  db.prepare(`UPDATE tenants SET name = ?, address = ?, phone = ? WHERE id = ?`).run(d.clinicName, d.address, d.phone, tid);
+  db.prepare(`UPDATE app_settings SET clinic_header = ?, nutritionist_title = ? WHERE tenant_id = ?`).run(d.clinicName, d.subtitle, tid);
+  writeAuditLog(tid, req.user!.id, req.user!.fullName, 'UPDATE', 'clinic_profile', tid, d.clinicName);
+  res.json({ ok: true });
+});
+
+// ---------- Automatic Backup Scheduler API ----------
+function requireAdminRole(req: express.Request, res: express.Response): boolean {
+  if (!['owner', 'administrator'].includes(req.user!.roleId)) {
+    res.status(403).json({ error: 'Administrator or Owner role required' });
+    return false;
+  }
+  return true;
+}
+
+const backupScheduleSchema = z.object({
+  enabled: z.boolean().optional(),
+  frequency: z.enum(['daily', 'weekly', 'monthly']).optional(),
+  timeOfDay: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  dayOfWeek: z.number().int().min(0).max(6).optional(),
+  dayOfMonth: z.number().int().min(1).max(28).optional(),
+  targetDir: z.string().max(260).optional(),
+  retentionCount: z.number().int().min(3).max(90).optional(),
+});
+
+app.get('/api/admin/backup-schedule', requireAuth, (req, res) => {
+  if (!requireAdminRole(req, res)) return;
+  const schedule = getBackupSchedule(req.user!.tenantId);
+  const backups = listSqliteBackups(req.user!.tenantId);
+  res.json({ schedule, backups, dbPath: DB_FILE_PATH });
+});
+
+app.put('/api/admin/backup-schedule', requireAuth, (req, res) => {
+  if (!requireAdminRole(req, res)) return;
+  const parsed = backupScheduleSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid schedule settings', details: parsed.error.flatten() });
+    return;
+  }
+  const saved = saveBackupSchedule(req.user!.tenantId, parsed.data);
+  writeAuditLog(req.user!.tenantId, req.user!.id, req.user!.fullName, 'UPDATE', 'backup_schedule', req.user!.tenantId, `${saved.frequency} @ ${saved.timeOfDay} enabled=${saved.enabled}`);
+  res.json({ schedule: saved });
+});
+
+app.post('/api/admin/backup-now', requireAuth, (req, res) => {
+  if (!requireAdminRole(req, res)) return;
+  try {
+    const created = performSqliteBackup(req.user!.tenantId, 'manual');
+    writeAuditLog(req.user!.tenantId, req.user!.id, req.user!.fullName, 'BACKUP_SQLITE', 'database', created.fileName, `${created.sizeBytes} bytes`);
+    res.status(201).json({ backup: created, backups: listSqliteBackups(req.user!.tenantId), schedule: getBackupSchedule(req.user!.tenantId) });
+  } catch (err) {
+    res.status(500).json({ error: `Backup failed: ${(err as Error).message}` });
+  }
+});
+
+app.get('/api/admin/backups', requireAuth, (req, res) => {
+  if (!requireAdminRole(req, res)) return;
+  res.json({ backups: listSqliteBackups(req.user!.tenantId) });
+});
+
+app.get('/api/admin/backups/download/:fileName', requireAuth, (req, res) => {
+  if (!requireAdminRole(req, res)) return;
+  const safeName = path.basename(String(req.params.fileName || ''));
+  if (!safeName.endsWith('.sqlite') || safeName !== req.params.fileName) {
+    res.status(400).json({ error: 'Invalid backup file name' });
+    return;
+  }
+  const cfg = getBackupSchedule(req.user!.tenantId);
+  const dir = resolveBackupDir(cfg.targetDir);
+  const resolved = path.resolve(dir, safeName);
+  if (!resolved.startsWith(dir + path.sep) || !fs.existsSync(resolved)) {
+    res.status(404).json({ error: 'Backup file not found' });
+    return;
+  }
+  res.download(resolved, safeName);
+});
+
+app.delete('/api/admin/backups/:fileName', requireAuth, (req, res) => {
+  if (!requireAdminRole(req, res)) return;
+  const safeName = path.basename(String(req.params.fileName || ''));
+  if (!safeName.endsWith('.sqlite') || safeName !== req.params.fileName) {
+    res.status(400).json({ error: 'Invalid backup file name' });
+    return;
+  }
+  const cfg = getBackupSchedule(req.user!.tenantId);
+  const dir = resolveBackupDir(cfg.targetDir);
+  const resolved = path.resolve(dir, safeName);
+  if (!resolved.startsWith(dir + path.sep) || !fs.existsSync(resolved)) {
+    res.status(404).json({ error: 'Backup file not found' });
+    return;
+  }
+  fs.unlinkSync(resolved);
+  writeAuditLog(req.user!.tenantId, req.user!.id, req.user!.fullName, 'DELETE', 'backup_file', safeName, '');
+  res.json({ ok: true });
+});
+
+// ---------- Granular Screen & Field Permissions ----------
+function loadEffectivePermissionsForRole(tenantId: string, roleId: string) {
+  const base = getBaselineRolePermissions(roleId);
+  const screenRows = db.prepare(`SELECT * FROM role_screen_permissions WHERE tenant_id = ? AND role_id = ?`).all(tenantId, roleId) as Array<Record<string, unknown>>;
+  for (const r of screenRows) {
+    const sid = String(r.screen_id);
+    if (base.screens[sid]) {
+      base.screens[sid] = {
+        canView: Boolean(r.can_view),
+        canCreate: Boolean(r.can_create),
+        canEdit: Boolean(r.can_edit),
+        canDelete: Boolean(r.can_delete),
+        canPrint: Boolean(r.can_print),
+        canExport: Boolean(r.can_export),
+      };
+    }
+  }
+  const fieldRows = db.prepare(`SELECT * FROM role_field_permissions WHERE tenant_id = ? AND role_id = ?`).all(tenantId, roleId) as Array<Record<string, unknown>>;
+  for (const r of fieldRows) {
+    const sid = String(r.screen_id);
+    const fk = String(r.field_key);
+    if (base.fields[sid] && ['editable', 'readonly', 'hidden'].includes(String(r.access_level))) {
+      base.fields[sid][fk] = String(r.access_level) as 'editable' | 'readonly' | 'hidden';
+    }
+  }
+  return base;
+}
+
+app.get('/api/auth/my-permissions', requireAuth, (req, res) => {
+  res.json(loadEffectivePermissionsForRole(req.user!.tenantId, req.user!.roleId));
+});
+
+app.get('/api/admin/screen-permissions', requireAuth, (req, res) => {
+  if (!requireAdminRole(req, res)) return;
+  const roles = db.prepare(`SELECT * FROM roles`).all() as Array<{ id: string; name_en: string; name_ar: string }>;
+  const matrix = roles.map((r) => ({
+    role: r,
+    permissions: loadEffectivePermissionsForRole(req.user!.tenantId, r.id),
+  }));
+  res.json({ registry: SCREEN_PERMISSION_REGISTRY, matrix });
+});
+
+app.put('/api/admin/screen-permissions', requireAuth, (req, res) => {
+  if (!requireAdminRole(req, res)) return;
+  const { roleId, screens, fields } = req.body as {
+    roleId?: string;
+    screens?: Record<string, { canView: boolean; canCreate: boolean; canEdit: boolean; canDelete: boolean; canPrint: boolean; canExport: boolean }>;
+    fields?: Record<string, Record<string, 'editable' | 'readonly' | 'hidden'>>;
+  };
+  if (!roleId) {
+    res.status(400).json({ error: 'roleId is required' });
+    return;
+  }
+  const tid = req.user!.tenantId;
+  const roleExists = db.prepare(`SELECT id FROM roles WHERE id = ?`).get(roleId);
+  if (!roleExists) {
+    res.status(404).json({ error: 'Role not found' });
+    return;
+  }
+
+  db.exec('BEGIN IMMEDIATE;');
+  try {
+    const insScreen = db.prepare(`
+      INSERT INTO role_screen_permissions (tenant_id, role_id, screen_id, can_view, can_create, can_edit, can_delete, can_print, can_export)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(tenant_id, role_id, screen_id) DO UPDATE SET
+        can_view = excluded.can_view,
+        can_create = excluded.can_create,
+        can_edit = excluded.can_edit,
+        can_delete = excluded.can_delete,
+        can_print = excluded.can_print,
+        can_export = excluded.can_export
+    `);
+    const insField = db.prepare(`
+      INSERT INTO role_field_permissions (tenant_id, role_id, screen_id, field_key, access_level)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(tenant_id, role_id, screen_id, field_key) DO UPDATE SET access_level = excluded.access_level
+    `);
+
+    if (screens) {
+      for (const [sid, p] of Object.entries(screens)) {
+        // Keep Owner always able to access Admin so clinics never lock themselves out
+        const keepAdmin = roleId === 'owner' && sid === 'admin';
+        insScreen.run(
+          tid, roleId, sid,
+          keepAdmin ? 1 : (p.canView ? 1 : 0),
+          keepAdmin ? 1 : (p.canCreate ? 1 : 0),
+          keepAdmin ? 1 : (p.canEdit ? 1 : 0),
+          keepAdmin ? 1 : (p.canDelete ? 1 : 0),
+          p.canPrint ? 1 : 0,
+          p.canExport ? 1 : 0,
+        );
+      }
+    }
+    if (fields) {
+      for (const [sid, fMap] of Object.entries(fields)) {
+        for (const [fk, lvl] of Object.entries(fMap)) {
+          if (['editable', 'readonly', 'hidden'].includes(lvl)) {
+            insField.run(tid, roleId, sid, fk, lvl);
+          }
+        }
+      }
+    }
+    db.exec('COMMIT;');
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    res.status(500).json({ error: (err as Error).message });
+    return;
+  }
+  writeAuditLog(tid, req.user!.id, req.user!.fullName, 'UPDATE', 'permissions', roleId, 'Updated granular screen & field permissions');
+  res.json({ ok: true, permissions: loadEffectivePermissionsForRole(tid, roleId) });
+});
+
+// ---------- Custom Medical Equations Builder CRUD ----------
+const customEqSchema = z.object({
+  nameAr: z.string().min(1).max(140),
+  nameEn: z.string().min(1).max(140),
+  category: z.string().min(1).max(60).default('Clinical'),
+  descriptionAr: z.string().max(400).optional().default(''),
+  descriptionEn: z.string().max(400).optional().default(''),
+  formula: z.string().min(1).max(400),
+  unit: z.string().max(60).optional().default(''),
+  reference: z.string().max(200).optional().default(''),
+  variables: z.array(z.object({
+    key: z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/),
+    labelAr: z.string().max(100),
+    labelEn: z.string().max(100),
+    unit: z.string().max(40).optional().default(''),
+    defaultValue: z.number().optional().default(1),
+    min: z.number().optional(),
+    max: z.number().optional(),
+  })).optional(),
+  ranges: z.array(z.object({
+    labelAr: z.string().max(80),
+    labelEn: z.string().max(80),
+    min: z.number().nullable().optional(),
+    max: z.number().nullable().optional(),
+    color: z.enum(['emerald', 'amber', 'rose', 'sky']).default('emerald'),
+  })).optional(),
+});
+
+app.get('/api/custom-equations', requireAuth, (req, res) => {
+  const rows = db.prepare(`SELECT * FROM custom_equations WHERE tenant_id = ? ORDER BY created_at DESC`).all(req.user!.tenantId) as Array<Record<string, unknown>>;
+  res.json(rows.map((r) => ({
+    id: String(r.id),
+    nameAr: String(r.name_ar),
+    nameEn: String(r.name_en),
+    category: String(r.category),
+    descriptionAr: String(r.description_ar || ''),
+    descriptionEn: String(r.description_en || ''),
+    formula: String(r.formula),
+    unit: String(r.unit || ''),
+    reference: String(r.reference || ''),
+    variables: JSON.parse(String(r.variables_json || '[]')),
+    ranges: JSON.parse(String(r.ranges_json || '[]')),
+    createdAt: String(r.created_at),
+  })));
+});
+
+app.post('/api/custom-equations', requireAuth, requirePermission('calculations', 'create'), (req, res) => {
+  const parsed = customEqSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid equation data', details: parsed.error.flatten() });
+    return;
+  }
+  const d = parsed.data;
+  const detectedVars = extractFormulaVariables(d.formula);
+  const testMap: Record<string, number> = {};
+  const finalVars = d.variables && d.variables.length > 0
+    ? d.variables
+    : detectedVars.map((k) => ({ key: k, labelAr: k, labelEn: k, unit: '', defaultValue: 10 }));
+  for (const v of finalVars) testMap[v.key] = v.defaultValue || 1;
+  const testRun = evaluateSafeFormula(d.formula, testMap);
+  if (testRun.error && !testRun.error.includes('Division by zero')) {
+    res.status(400).json({ error: `Formula error: ${testRun.error}` });
+    return;
+  }
+  const id = `ceq_${crypto.randomUUID().slice(0, 8)}`;
+  db.prepare(`
+    INSERT INTO custom_equations (id, tenant_id, name_ar, name_en, category, description_ar, description_en, formula, unit, reference, variables_json, ranges_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(id, req.user!.tenantId, d.nameAr, d.nameEn, d.category, d.descriptionAr, d.descriptionEn, d.formula, d.unit, d.reference, JSON.stringify(finalVars), JSON.stringify(d.ranges || []));
+  writeAuditLog(req.user!.tenantId, req.user!.id, req.user!.fullName, 'CREATE', 'custom_equation', id, d.nameEn);
+  res.status(201).json({ id });
+});
+
+app.put('/api/custom-equations/:id', requireAuth, requirePermission('calculations', 'edit'), (req, res) => {
+  const parsed = customEqSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid equation data', details: parsed.error.flatten() });
+    return;
+  }
+  const d = parsed.data;
+  const finalVars = d.variables && d.variables.length > 0
+    ? d.variables
+    : extractFormulaVariables(d.formula).map((k) => ({ key: k, labelAr: k, labelEn: k, unit: '', defaultValue: 10 }));
+  const testMap: Record<string, number> = {};
+  for (const v of finalVars) testMap[v.key] = v.defaultValue || 1;
+  const testRun = evaluateSafeFormula(d.formula, testMap);
+  if (testRun.error && !testRun.error.includes('Division by zero')) {
+    res.status(400).json({ error: `Formula error: ${testRun.error}` });
+    return;
+  }
+  const result = db.prepare(`
+    UPDATE custom_equations
+    SET name_ar = ?, name_en = ?, category = ?, description_ar = ?, description_en = ?, formula = ?, unit = ?, reference = ?, variables_json = ?, ranges_json = ?
+    WHERE id = ? AND tenant_id = ?
+  `).run(d.nameAr, d.nameEn, d.category, d.descriptionAr, d.descriptionEn, d.formula, d.unit, d.reference, JSON.stringify(finalVars), JSON.stringify(d.ranges || []), req.params.id, req.user!.tenantId);
+  if (result.changes === 0) {
+    res.status(404).json({ error: 'Equation not found' });
+    return;
+  }
+  writeAuditLog(req.user!.tenantId, req.user!.id, req.user!.fullName, 'UPDATE', 'custom_equation', req.params.id, d.nameEn);
+  res.json({ ok: true });
+});
+
+app.delete('/api/custom-equations/:id', requireAuth, requirePermission('calculations', 'delete'), (req, res) => {
+  db.prepare(`DELETE FROM custom_equations WHERE id = ? AND tenant_id = ?`).run(req.params.id, req.user!.tenantId);
+  writeAuditLog(req.user!.tenantId, req.user!.id, req.user!.fullName, 'DELETE', 'custom_equation', req.params.id, '');
+  res.json({ ok: true });
+});
+
+// ---------- Report Designer Templates CRUD ----------
+app.get('/api/reports/templates', requireAuth, (req, res) => {
+  const rows = db.prepare(`SELECT * FROM report_designer_templates WHERE tenant_id = ? ORDER BY created_at DESC`).all(req.user!.tenantId) as Array<Record<string, unknown>>;
+  res.json(rows.map((r) => ({
+    id: String(r.id),
+    name: String(r.name),
+    reportType: String(r.report_type),
+    config: JSON.parse(String(r.config_json || '{}')),
+    isDefault: Boolean(r.is_default),
+    createdAt: String(r.created_at),
+  })));
+});
+
+app.post('/api/reports/templates', requireAuth, (req, res) => {
+  const { name, reportType, config, isDefault } = req.body;
+  if (!name || !config) {
+    res.status(400).json({ error: 'Template name and config are required' });
+    return;
+  }
+  const tid = req.user!.tenantId;
+  const id = `rpt_${crypto.randomUUID().slice(0, 8)}`;
+  if (isDefault) {
+    db.prepare(`UPDATE report_designer_templates SET is_default = 0 WHERE tenant_id = ?`).run(tid);
+  }
+  db.prepare(`
+    INSERT INTO report_designer_templates (id, tenant_id, name, report_type, config_json, is_default)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).run(id, tid, String(name).slice(0, 120), String(reportType || 'comprehensive'), JSON.stringify(config), isDefault ? 1 : 0);
+  writeAuditLog(tid, req.user!.id, req.user!.fullName, 'CREATE', 'report_template', id, String(name));
+  res.status(201).json({ id });
+});
+
+app.put('/api/reports/templates/:id', requireAuth, (req, res) => {
+  const tid = req.user!.tenantId;
+  const { name, reportType, config, isDefault } = req.body;
+  if (isDefault) {
+    db.prepare(`UPDATE report_designer_templates SET is_default = 0 WHERE tenant_id = ?`).run(tid);
+  }
+  const result = db.prepare(`
+    UPDATE report_designer_templates SET name = ?, report_type = ?, config_json = ?, is_default = ?
+    WHERE id = ? AND tenant_id = ?
+  `).run(String(name || 'Template'), String(reportType || 'comprehensive'), JSON.stringify(config || {}), isDefault ? 1 : 0, req.params.id, tid);
+  if (result.changes === 0) {
+    res.status(404).json({ error: 'Template not found' });
+    return;
+  }
+  res.json({ ok: true });
+});
+
+app.delete('/api/reports/templates/:id', requireAuth, (req, res) => {
+  db.prepare(`DELETE FROM report_designer_templates WHERE id = ? AND tenant_id = ?`).run(req.params.id, req.user!.tenantId);
+  res.json({ ok: true });
+});
+
 // ---------- Serve Frontend (Vite Dev Middleware or Static Dist) ----------
 const PORT = Number(process.env.PORT || 3000);
 
@@ -945,6 +1642,8 @@ async function startServer() {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }
+
+  startBackupScheduler();
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Medical Diet Calculator Professional listening on http://localhost:${PORT}`);

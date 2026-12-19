@@ -20,11 +20,16 @@ import {
   LogOut,
   Menu,
   X,
+  Printer,
+  FileDown,
 } from 'lucide-react';
 import { UI_LABELS, type Lang } from '../shared/i18n.ts';
 import { applySkinToDocument, CLINICAL_SKINS } from '../shared/skins.ts';
 import type { NavSection, PatientRecord, SessionUser } from './types.ts';
 import { apiFetch, setAuthToken } from './api.ts';
+import { ClinicProvider, useClinic } from './contexts/ClinicContext.tsx';
+import { PermissionsProvider, usePermissions } from './contexts/PermissionsContext.tsx';
+import { PrintClinicHeader } from './components/PrintClinicHeader.tsx';
 import { AuthGate } from './components/AuthGate.tsx';
 import { DashboardView } from './components/DashboardView.tsx';
 import { PatientsView } from './components/PatientsView.tsx';
@@ -41,12 +46,32 @@ import { MedicationsView } from './components/MedicationsView.tsx';
 import { ReportsView } from './components/ReportsView.tsx';
 import { AdminView } from './components/AdminView.tsx';
 
-export default function App() {
-  const [lang, setLang] = useState<Lang>(() => (localStorage.getItem('mdcp_lang') as Lang) || 'ar');
-  const [isDark, setIsDark] = useState<boolean>(() => localStorage.getItem('mdcp_theme') === 'dark');
-  const [skinId, setSkinId] = useState<string>(() => localStorage.getItem('mdcp_skin') || 'slate-teal');
+function AppShell({
+  lang,
+  onToggleLang,
+  isDark,
+  onToggleTheme,
+  skinId,
+  onChangeSkin,
+  fontScale,
+  onChangeFontScale,
+  user,
+  onLogout,
+}: {
+  lang: Lang;
+  onToggleLang: () => void;
+  isDark: boolean;
+  onToggleTheme: () => void;
+  skinId: string;
+  onChangeSkin: (id: string) => void;
+  fontScale: number;
+  onChangeFontScale: (n: number) => void;
+  user: SessionUser;
+  onLogout: () => void;
+}) {
+  const { clinic } = useClinic();
+  const { canView, canAction } = usePermissions();
 
-  const [user, setUser] = useState<SessionUser | null>(null);
   const [activeNav, setActiveNav] = useState<NavSection>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -54,21 +79,7 @@ export default function App() {
   const [selectedPatientId, setSelectedPatientId] = useState<string>('');
   const [sharedTargetKcal, setSharedTargetKcal] = useState<number>(1850);
 
-  // Sync RTL/LTR & Skin/Theme
-  useEffect(() => {
-    document.documentElement.lang = lang;
-    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
-    localStorage.setItem('mdcp_lang', lang);
-  }, [lang]);
-
-  useEffect(() => {
-    applySkinToDocument(skinId, isDark);
-    localStorage.setItem('mdcp_skin', skinId);
-    localStorage.setItem('mdcp_theme', isDark ? 'dark' : 'light');
-  }, [skinId, isDark]);
-
   const loadPatients = useCallback(async () => {
-    if (!user) return;
     try {
       const list = await apiFetch<PatientRecord[]>('/api/patients?status=all');
       setPatients(list);
@@ -80,30 +91,20 @@ export default function App() {
     } catch {
       // ignore if unauthorized role
     }
-  }, [user]);
+  }, []);
 
   useEffect(() => {
     loadPatients();
   }, [loadPatients]);
 
-  const handleLogout = () => {
-    setAuthToken(null);
-    setUser(null);
-    setPatients([]);
-    setSelectedPatientId('');
-  };
-
-  if (!user) {
-    return (
-      <AuthGate
-        lang={lang}
-        onToggleLang={() => setLang((l) => (l === 'ar' ? 'en' : 'ar'))}
-        isDark={isDark}
-        onToggleTheme={() => setIsDark((d) => !d)}
-        onAuthenticated={(u) => setUser(u)}
-      />
-    );
-  }
+  // Ensure active screen stays accessible when permissions change
+  useEffect(() => {
+    if (!canView(activeNav)) {
+      const fallbackOrder: NavSection[] = ['dashboard', 'patients', 'anthropometry', 'energy', 'macros', 'foods', 'exchanges', 'protocols', 'mealPlans', 'followup', 'labs', 'medications', 'reports', 'admin'];
+      const allowed = fallbackOrder.find((s) => canView(s));
+      if (allowed && allowed !== activeNav) setActiveNav(allowed);
+    }
+  }, [activeNav, canView]);
 
   const selectedPatient = patients.find((p) => p.id === selectedPatientId) ?? null;
 
@@ -157,39 +158,67 @@ export default function App() {
     setMobileMenuOpen(false);
   };
 
+  const handlePrintScreen = () => {
+    window.print();
+  };
+
+  const handleExportPdf = () => {
+    const prevTitle = document.title;
+    const screenName = UI_LABELS.nav[activeNav][lang];
+    const patientSuffix = selectedPatient ? ` - ${selectedPatient.full_name}` : '';
+    const dateSuffix = new Date().toISOString().slice(0, 10);
+    document.title = `${clinic.clinicName || 'MDCP'} - ${screenName}${patientSuffix} (${dateSuffix})`;
+    window.print();
+    setTimeout(() => {
+      document.title = prevTitle;
+    }, 1000);
+  };
+
+  const canPrintHere = canAction(activeNav, 'canPrint');
+  const canExportHere = canAction(activeNav, 'canExport');
+
   const sidebarContent = (
     <div className="flex flex-col h-full">
-      <div className="px-4 py-4 border-b skin-sidebar-border">
-        <div className="text-sm font-bold skin-text whitespace-nowrap truncate">Medical Diet Calc Pro</div>
-        <div className="text-[11px] skin-text-subtle truncate mt-0.5">{user.tenantName}</div>
+      <div className="px-4 py-4 border-b skin-sidebar-border flex items-center gap-2.5">
+        {clinic.logoDataUrl && (
+          <img src={clinic.logoDataUrl} alt="" className="w-8 h-8 rounded object-contain bg-white border skin-border shrink-0" />
+        )}
+        <div className="min-w-0">
+          <div className="text-sm font-bold skin-text whitespace-nowrap truncate">Medical Diet Calc Pro</div>
+          <div className="text-[11px] skin-text-subtle truncate mt-0.5">{clinic.clinicName || user.tenantName}</div>
+        </div>
       </div>
 
       <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
-        {navGroups.map((g, gi) => (
-          <div key={gi}>
-            <div className="px-2.5 mb-1 text-[11px] font-medium skin-text-subtle">
-              {g.title[lang]}
+        {navGroups.map((g, gi) => {
+          const visibleItems = g.items.filter(({ id }) => canView(id));
+          if (visibleItems.length === 0) return null;
+          return (
+            <div key={gi}>
+              <div className="px-2.5 mb-1 text-[11px] font-medium skin-text-subtle">
+                {g.title[lang]}
+              </div>
+              <div className="space-y-0.5">
+                {visibleItems.map(({ id, icon: Icon }) => {
+                  const active = activeNav === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => handleNavClick(id)}
+                      className={`w-full flex items-center gap-2.5 px-2.5 py-2 text-xs font-medium rounded-md transition cursor-pointer whitespace-nowrap ${
+                        active ? 'skin-accent-bg' : 'skin-text-muted hover:skin-bg-surface-alt hover:skin-text'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{UI_LABELS.nav[id][lang]}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            <div className="space-y-0.5">
-              {g.items.map(({ id, icon: Icon }) => {
-                const active = activeNav === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => handleNavClick(id)}
-                    className={`w-full flex items-center gap-2.5 px-2.5 py-2 text-xs font-medium rounded-md transition cursor-pointer whitespace-nowrap ${
-                      active ? 'skin-accent-bg' : 'skin-text-muted hover:skin-bg-surface-alt hover:skin-text'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span className="truncate">{UI_LABELS.nav[id][lang]}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </nav>
 
       <div className="p-3 border-t skin-sidebar-border text-xs space-y-2">
@@ -199,7 +228,7 @@ export default function App() {
         </div>
         <button
           type="button"
-          onClick={handleLogout}
+          onClick={onLogout}
           className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md border skin-border skin-text-muted hover:skin-text transition cursor-pointer"
         >
           <LogOut className="w-3.5 h-3.5" />
@@ -236,9 +265,9 @@ export default function App() {
 
       {/* Main Content Shell */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* DevExpress-style Top Toolbar */}
-        <header className="no-print h-14 px-4 lg:px-6 skin-bg-surface border-b skin-border flex items-center justify-between gap-4 sticky top-0 z-30">
-          <div className="flex items-center gap-3 min-w-0">
+        {/* Top Toolbar with Print, Export PDF & Font Size Scaling on EVERY screen */}
+        <header className="no-print min-h-14 py-1.5 px-3 lg:px-5 skin-bg-surface border-b skin-border flex flex-wrap items-center justify-between gap-2 sticky top-0 z-30">
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
@@ -252,12 +281,12 @@ export default function App() {
             </h1>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
             {/* Active Patient Context Selector */}
             <select
               value={selectedPatientId}
               onChange={(e) => setSelectedPatientId(e.target.value)}
-              className="hidden sm:block max-w-[200px] px-2.5 py-1.5 text-xs rounded-md border skin-border skin-bg-surface-alt skin-text truncate"
+              className="hidden sm:block max-w-[180px] px-2 py-1 text-xs rounded-md border skin-border skin-bg-surface-alt skin-text truncate"
               aria-label="Active patient selector"
             >
               <option value="">{lang === 'ar' ? '— اختر المريض —' : '— Select Patient —'}</option>
@@ -268,11 +297,63 @@ export default function App() {
               ))}
             </select>
 
+            {/* Global Print & Export PDF buttons (present on EVERY screen) */}
+            {canPrintHere && (
+              <button
+                type="button"
+                onClick={handlePrintScreen}
+                title={lang === 'ar' ? 'طباعة الشاشة الحالية بترويسة المركز الطبي' : 'Print current screen with clinic header'}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md border skin-border skin-bg-surface skin-text hover:opacity-80 cursor-pointer whitespace-nowrap"
+              >
+                <Printer className="w-3.5 h-3.5 skin-accent-text" />
+                <span className="hidden md:inline">{lang === 'ar' ? 'طباعة' : 'Print'}</span>
+              </button>
+            )}
+            {canExportHere && (
+              <button
+                type="button"
+                onClick={handleExportPdf}
+                title={lang === 'ar' ? 'تصدير PDF (اختر Save as PDF في نافذة الطباعة)' : 'Export PDF (Choose Save as PDF in print dialog)'}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md skin-accent-bg hover:opacity-90 cursor-pointer whitespace-nowrap"
+              >
+                <FileDown className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">PDF</span>
+              </button>
+            )}
+
+            {/* Font Size Scaling Controls */}
+            <div className="inline-flex items-center rounded-md border skin-border skin-bg-surface overflow-hidden" title={lang === 'ar' ? 'تكبير/تصغير خط البرنامج' : 'Adjust app font size'}>
+              <button
+                type="button"
+                onClick={() => onChangeFontScale(Math.max(85, fontScale - 10))}
+                className="px-2 py-1 text-xs font-bold skin-text hover:skin-bg-surface-alt cursor-pointer"
+                aria-label="Decrease font size"
+              >
+                A-
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeFontScale(100)}
+                className="px-1.5 py-1 text-[11px] font-mono-num skin-text-muted border-x skin-border hover:skin-bg-surface-alt cursor-pointer"
+                title={lang === 'ar' ? 'إعادة ضبط الحجم 100%' : 'Reset font size to 100%'}
+              >
+                {fontScale}%
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeFontScale(Math.min(150, fontScale + 10))}
+                className="px-2 py-1 text-xs font-bold skin-text hover:skin-bg-surface-alt cursor-pointer"
+                aria-label="Increase font size"
+              >
+                A+
+              </button>
+            </div>
+
             {/* Quick Skin Selector */}
             <select
               value={skinId}
-              onChange={(e) => setSkinId(e.target.value)}
-              className="hidden md:block max-w-[130px] px-2 py-1.5 text-xs rounded-md border skin-border skin-bg-surface skin-text"
+              onChange={(e) => onChangeSkin(e.target.value)}
+              className="hidden xl:block max-w-[125px] px-2 py-1 text-xs rounded-md border skin-border skin-bg-surface skin-text"
               aria-label="UI Skin"
             >
               {CLINICAL_SKINS.map((s) => (
@@ -282,25 +363,30 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => setLang((l) => (l === 'ar' ? 'en' : 'ar'))}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border skin-border skin-bg-surface skin-text hover:opacity-80 cursor-pointer whitespace-nowrap"
+              onClick={onToggleLang}
+              className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-md border skin-border skin-bg-surface skin-text hover:opacity-80 cursor-pointer whitespace-nowrap"
             >
               <Globe className="w-3.5 h-3.5" />
               <span>{lang === 'ar' ? 'EN' : 'AR'}</span>
             </button>
             <button
               type="button"
-              onClick={() => setIsDark((d) => !d)}
+              onClick={onToggleTheme}
               className="inline-flex items-center justify-center p-1.5 rounded-md border skin-border skin-bg-surface skin-text hover:opacity-80 cursor-pointer"
               aria-label="Toggle dark mode"
             >
-              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
             </button>
           </div>
         </header>
 
         {/* Active Module Viewport */}
         <main className="flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto">
+          {/* Printed Medical Center header on every screen except Report Designer (which renders its own styled header) */}
+          {activeNav !== 'reports' && (
+            <PrintClinicHeader lang={lang} user={user} screenTitle={UI_LABELS.nav[activeNav][lang]} />
+          )}
+
           {activeNav === 'dashboard' && (
             <DashboardView
               lang={lang}
@@ -367,13 +453,88 @@ export default function App() {
               lang={lang}
               user={user}
               skinId={skinId}
-              onChangeSkin={setSkinId}
+              onChangeSkin={onChangeSkin}
               isDark={isDark}
-              onToggleTheme={() => setIsDark((d) => !d)}
+              onToggleTheme={onToggleTheme}
+              fontScale={fontScale}
+              onChangeFontScale={onChangeFontScale}
             />
+          )}
+
+          {/* Printed Footer Note on every non-report screen */}
+          {activeNav !== 'reports' && (clinic.footerNote || clinic.clinicName) && (
+            <div className="print-only mt-6 pt-2 border-t border-slate-300 text-[10px] text-slate-500 flex items-center justify-between">
+              <span>{clinic.footerNote || clinic.clinicName}</span>
+              <span>{clinic.phone || clinic.website}</span>
+            </div>
           )}
         </main>
       </div>
     </div>
+  );
+}
+
+export default function App() {
+  const [lang, setLang] = useState<Lang>(() => (localStorage.getItem('mdcp_lang') as Lang) || 'ar');
+  const [isDark, setIsDark] = useState<boolean>(() => localStorage.getItem('mdcp_theme') === 'dark');
+  const [skinId, setSkinId] = useState<string>(() => localStorage.getItem('mdcp_skin') || 'slate-teal');
+  const [fontScale, setFontScale] = useState<number>(() => {
+    const saved = Number(localStorage.getItem('mdcp_font_scale') || '100');
+    return Number.isFinite(saved) && saved >= 85 && saved <= 150 ? saved : 100;
+  });
+
+  const [user, setUser] = useState<SessionUser | null>(null);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+    localStorage.setItem('mdcp_lang', lang);
+  }, [lang]);
+
+  useEffect(() => {
+    applySkinToDocument(skinId, isDark);
+    localStorage.setItem('mdcp_skin', skinId);
+    localStorage.setItem('mdcp_theme', isDark ? 'dark' : 'light');
+  }, [skinId, isDark]);
+
+  useEffect(() => {
+    document.documentElement.style.fontSize = `${fontScale}%`;
+    localStorage.setItem('mdcp_font_scale', String(fontScale));
+  }, [fontScale]);
+
+  const handleLogout = () => {
+    setAuthToken(null);
+    setUser(null);
+  };
+
+  if (!user) {
+    return (
+      <AuthGate
+        lang={lang}
+        onToggleLang={() => setLang((l) => (l === 'ar' ? 'en' : 'ar'))}
+        isDark={isDark}
+        onToggleTheme={() => setIsDark((d) => !d)}
+        onAuthenticated={(u) => setUser(u)}
+      />
+    );
+  }
+
+  return (
+    <ClinicProvider userId={user.id} fallbackName={user.tenantName}>
+      <PermissionsProvider userId={user.id} roleId={user.roleId}>
+        <AppShell
+          lang={lang}
+          onToggleLang={() => setLang((l) => (l === 'ar' ? 'en' : 'ar'))}
+          isDark={isDark}
+          onToggleTheme={() => setIsDark((d) => !d)}
+          skinId={skinId}
+          onChangeSkin={setSkinId}
+          fontScale={fontScale}
+          onChangeFontScale={setFontScale}
+          user={user}
+          onLogout={handleLogout}
+        />
+      </PermissionsProvider>
+    </ClinicProvider>
   );
 }

@@ -97,13 +97,24 @@
   background: rgba(100, 116, 139, 0.55);
 }
 
-/* A4 Print Stylesheet for Reports & Patient Charts */
+/* A4 Print Stylesheet for Reports & Every Screen */
 @media print {
   @page {
     size: A4 portrait;
-    margin: 14mm;
+    margin: 12mm;
   }
-  body {
+  @page mdcp-landscape {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+  .print-landscape {
+    page: mdcp-landscape;
+  }
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  html, body {
     background: #ffffff !important;
     color: #0f172a !important;
   }
@@ -122,6 +133,16 @@
     color: #0f172a !important;
     width: 100% !important;
     max-width: 100% !important;
+  }
+  table {
+    page-break-inside: auto;
+  }
+  tr, .break-inside-avoid {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+  thead {
+    display: table-header-group;
   }
 }
 

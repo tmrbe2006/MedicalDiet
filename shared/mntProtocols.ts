@@ -4,6 +4,8 @@
  * Protocols are customizable per clinic/tenant in the database.
  */
 
+import { EXTRA_MNT_PROTOCOLS } from './extraProtocols.ts';
+
 export interface MntProtocol {
   id: string;
   nameEn: string;
@@ -942,4 +944,5 @@ export const MNT_PROTOCOLS: MntProtocol[] = [
     precautionsAr: 'تحذير: يُنسق التدرج الغذائي مع الجراح المعالج مباشرة.',
     references: ['ESPEN Practical Guideline: Clinical Nutrition in Surgery (2021)', 'ERAS Society Recommendations'],
   },
+  ...EXTRA_MNT_PROTOCOLS,
 ];

@@ -438,6 +438,170 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 CREATE INDEX IF NOT EXISTS idx_audit_tenant ON audit_logs(tenant_id, created_at DESC);
 `;
 
+const MIGRATION_002_SQL = `
+-- 26. Clinic / Medical Center Profile (printed on ALL reports)
+CREATE TABLE IF NOT EXISTS clinic_profiles (
+  tenant_id TEXT PRIMARY KEY,
+  clinic_name TEXT NOT NULL DEFAULT '',
+  subtitle TEXT NOT NULL DEFAULT '',
+  phone TEXT NOT NULL DEFAULT '',
+  email TEXT NOT NULL DEFAULT '',
+  address TEXT NOT NULL DEFAULT '',
+  website TEXT NOT NULL DEFAULT '',
+  license_no TEXT NOT NULL DEFAULT '',
+  tax_no TEXT NOT NULL DEFAULT '',
+  footer_note TEXT NOT NULL DEFAULT '',
+  logo_data_url TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+);
+
+-- 27. Scheduled Automatic SQLite Backups
+CREATE TABLE IF NOT EXISTS backup_schedules (
+  tenant_id TEXT PRIMARY KEY,
+  enabled INTEGER NOT NULL DEFAULT 0,
+  frequency TEXT NOT NULL DEFAULT 'daily',
+  time_of_day TEXT NOT NULL DEFAULT '02:00',
+  day_of_week INTEGER NOT NULL DEFAULT 0,
+  day_of_month INTEGER NOT NULL DEFAULT 1,
+  target_dir TEXT NOT NULL DEFAULT '',
+  retention_count INTEGER NOT NULL DEFAULT 14,
+  last_run_at TEXT,
+  last_status TEXT,
+  last_file TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+);
+
+-- 28. Granular Screen-Level RBAC Permissions
+CREATE TABLE IF NOT EXISTS role_screen_permissions (
+  tenant_id TEXT NOT NULL,
+  role_id TEXT NOT NULL,
+  screen_id TEXT NOT NULL,
+  can_view INTEGER NOT NULL DEFAULT 1,
+  can_create INTEGER NOT NULL DEFAULT 1,
+  can_edit INTEGER NOT NULL DEFAULT 1,
+  can_delete INTEGER NOT NULL DEFAULT 0,
+  can_print INTEGER NOT NULL DEFAULT 1,
+  can_export INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY (tenant_id, role_id, screen_id),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+  FOREIGN KEY (role_id) REFERENCES roles(id)
+);
+
+-- 29. Granular Field-Level RBAC Permissions
+CREATE TABLE IF NOT EXISTS role_field_permissions (
+  tenant_id TEXT NOT NULL,
+  role_id TEXT NOT NULL,
+  screen_id TEXT NOT NULL,
+  field_key TEXT NOT NULL,
+  access_level TEXT NOT NULL DEFAULT 'editable' CHECK(access_level IN ('editable','readonly','hidden')),
+  PRIMARY KEY (tenant_id, role_id, screen_id, field_key),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+  FOREIGN KEY (role_id) REFERENCES roles(id)
+);
+
+-- 30. Lab Catalog (Global + Tenant Custom Definitions)
+CREATE TABLE IF NOT EXISTS lab_catalog (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT,
+  panel_name TEXT NOT NULL,
+  name_en TEXT NOT NULL,
+  name_ar TEXT NOT NULL,
+  unit TEXT NOT NULL,
+  ref_low REAL,
+  ref_high REAL,
+  clinical_note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_lab_catalog_tenant ON lab_catalog(tenant_id, panel_name);
+
+-- 31. Custom Medical Equations Builder
+CREATE TABLE IF NOT EXISTS custom_equations (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  name_ar TEXT NOT NULL,
+  name_en TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'Clinical',
+  description_ar TEXT NOT NULL DEFAULT '',
+  description_en TEXT NOT NULL DEFAULT '',
+  formula TEXT NOT NULL,
+  unit TEXT NOT NULL DEFAULT '',
+  reference TEXT NOT NULL DEFAULT '',
+  variables_json TEXT NOT NULL DEFAULT '[]',
+  ranges_json TEXT NOT NULL DEFAULT '[]',
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_custom_eq_tenant ON custom_equations(tenant_id);
+
+-- 32. Enhanced Report Designer Templates
+CREATE TABLE IF NOT EXISTS report_designer_templates (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  report_type TEXT NOT NULL DEFAULT 'comprehensive',
+  config_json TEXT NOT NULL,
+  is_default INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_report_design_tenant ON report_designer_templates(tenant_id);
+`;
+
+const LAB_CATALOG_SEED: Array<{ id: string; panel: string; en: string; ar: string; unit: string; low: number | null; high: number | null; note: string }> = [
+  // Glycemic
+  { id: 'lc_fbg', panel: 'Glycemic', en: 'Fasting Blood Glucose', ar: 'سكر صائم', unit: 'mg/dL', low: 70, high: 99, note: 'ADA normal <100; prediabetes 100–125; diabetes >=126' },
+  { id: 'lc_ppbg', panel: 'Glycemic', en: '2h Post-Prandial Glucose', ar: 'سكر بعد الأكل بساعتين', unit: 'mg/dL', low: 70, high: 139, note: 'ADA target <140 normal; <180 diabetes control' },
+  { id: 'lc_hba1c', panel: 'Glycemic', en: 'HbA1c', ar: 'السكر التراكمي', unit: '%', low: 4.0, high: 5.6, note: 'Prediabetes 5.7–6.4%; Diabetes >=6.5%' },
+  { id: 'lc_fins', panel: 'Glycemic', en: 'Fasting Insulin', ar: 'الإنسولين الصائم', unit: 'uIU/mL', low: 2.6, high: 24.9, note: 'Use with FBG for HOMA-IR insulin resistance index' },
+  { id: 'lc_cpep', panel: 'Glycemic', en: 'C-Peptide (Fasting)', ar: 'سي-بيبتايد صائم', unit: 'ng/mL', low: 0.8, high: 3.1, note: 'Reflects endogenous beta-cell insulin secretion' },
+  // Lipid Profile
+  { id: 'lc_tc', panel: 'Lipid Profile', en: 'Total Cholesterol', ar: 'الكوليسترول الكلي', unit: 'mg/dL', low: 0, high: 199, note: 'Desirable <200 mg/dL' },
+  { id: 'lc_ldl', panel: 'Lipid Profile', en: 'LDL Cholesterol', ar: 'الكوليسترول الضار LDL', unit: 'mg/dL', low: 0, high: 99, note: 'Optimal <100; high-risk CVD <70 or <55 mg/dL' },
+  { id: 'lc_hdl', panel: 'Lipid Profile', en: 'HDL Cholesterol', ar: 'الكوليسترول النافع HDL', unit: 'mg/dL', low: 40, high: 100, note: 'Higher is protective (target >=40 M / >=50 F)' },
+  { id: 'lc_tg', panel: 'Lipid Profile', en: 'Triglycerides', ar: 'الدهون الثلاثية', unit: 'mg/dL', low: 0, high: 149, note: 'Normal <150; restrict added sugar & refined carbs if high' },
+  { id: 'lc_nonhdl', panel: 'Lipid Profile', en: 'Non-HDL Cholesterol', ar: 'كوليسترول غير عالي الكثافة', unit: 'mg/dL', low: 0, high: 129, note: 'Total Chol minus HDL; atherogenic marker' },
+  { id: 'lc_apob', panel: 'Lipid Profile', en: 'Apolipoprotein B (ApoB)', ar: 'أبو بي (ApoB)', unit: 'mg/dL', low: 0, high: 90, note: 'Direct count of atherogenic particles' },
+  // Renal
+  { id: 'lc_cr', panel: 'Renal', en: 'Serum Creatinine', ar: 'الكرياتينين بالدم', unit: 'mg/dL', low: 0.6, high: 1.2, note: 'Evaluate alongside eGFR & muscle mass' },
+  { id: 'lc_egfr', panel: 'Renal', en: 'eGFR (CKD-EPI)', ar: 'معدل الترشيح الكبيبي', unit: 'mL/min/1.73m²', low: 60, high: 120, note: 'KDIGO G3a 45–59, G3b 30–44, G4 15–29' },
+  { id: 'lc_bun', panel: 'Renal', en: 'Blood Urea Nitrogen (BUN)', ar: 'نيتروجين اليوريا بالدم', unit: 'mg/dL', low: 7, high: 20, note: 'Elevated with high protein load, dehydration, CKD' },
+  { id: 'lc_ua', panel: 'Renal', en: 'Uric Acid', ar: 'حمض اليوريك', unit: 'mg/dL', low: 3.5, high: 7.0, note: 'Limit high-purine foods & fructose if elevated' },
+  { id: 'lc_uacr', panel: 'Renal', en: 'Urine ACR', ar: 'نسبة الألبومين للكرياتينين بالبول', unit: 'mg/g', low: 0, high: 29, note: 'Microalbuminuria 30–300 mg/g' },
+  // Hepatic
+  { id: 'lc_alt', panel: 'Hepatic', en: 'ALT (SGPT)', ar: 'إنزيم الكبد ALT', unit: 'U/L', low: 7, high: 40, note: 'Key screening marker for MASLD/NAFLD' },
+  { id: 'lc_ast', panel: 'Hepatic', en: 'AST (SGOT)', ar: 'إنزيم الكبد AST', unit: 'U/L', low: 10, high: 40, note: 'Interpret AST/ALT ratio in liver disease' },
+  { id: 'lc_alp', panel: 'Hepatic', en: 'Alkaline Phosphatase (ALP)', ar: 'الفوسفاتاز القلوي', unit: 'U/L', low: 44, high: 147, note: 'Liver/biliary or bone turnover marker' },
+  { id: 'lc_ggt', panel: 'Hepatic', en: 'GGT', ar: 'إنزيم GGT', unit: 'U/L', low: 9, high: 48, note: 'Oxidative stress & biliary/alcohol sensitivity' },
+  { id: 'lc_tbili', panel: 'Hepatic', en: 'Total Bilirubin', ar: 'البيليروبين الكلي', unit: 'mg/dL', low: 0.2, high: 1.2, note: 'Hepatic & hemolytic function' },
+  // Electrolytes & Minerals
+  { id: 'lc_na', panel: 'Electrolytes', en: 'Sodium (Na+)', ar: 'الصوديوم', unit: 'mEq/L', low: 136, high: 145, note: 'Critical in hydration, ICU, heart & liver failure' },
+  { id: 'lc_k', panel: 'Electrolytes', en: 'Potassium (K+)', ar: 'البوتاسيوم', unit: 'mEq/L', low: 3.5, high: 5.0, note: 'Monitor closely in CKD, ACEi/ARB, refeeding risk' },
+  { id: 'lc_ca', panel: 'Electrolytes', en: 'Serum Calcium', ar: 'الكالسيوم بالدم', unit: 'mg/dL', low: 8.5, high: 10.2, note: 'Correct for serum albumin if <4.0 g/dL' },
+  { id: 'lc_mg', panel: 'Electrolytes', en: 'Magnesium (Mg)', ar: 'المغنيسيوم', unit: 'mg/dL', low: 1.7, high: 2.3, note: 'Key refeeding & glycemic control electrolyte' },
+  { id: 'lc_phos', panel: 'Electrolytes', en: 'Phosphorus (PO4)', ar: 'الفوسفور', unit: 'mg/dL', low: 2.5, high: 4.5, note: 'Limit high-P additives in CKD; monitor in refeeding' },
+  { id: 'lc_zn', panel: 'Minerals', en: 'Serum Zinc', ar: 'الزنك بالدم', unit: 'mcg/dL', low: 66, high: 110, note: 'Immunity, wound healing, taste perception' },
+  // Anemia & CBC
+  { id: 'lc_hb', panel: 'Anemia', en: 'Hemoglobin (Hb)', ar: 'الهيموجلوبين', unit: 'g/dL', low: 12.0, high: 17.5, note: 'WHO anemia cutoff: <13 M, <12 F, <11 pregnant' },
+  { id: 'lc_ferr', panel: 'Anemia', en: 'Ferritin', ar: 'مخزون الحديد (الفيريتين)', unit: 'ng/mL', low: 15, high: 150, note: 'Acute-phase reactant; interpret with CRP' },
+  { id: 'lc_iron', panel: 'Anemia', en: 'Serum Iron', ar: 'الحديد بالدم', unit: 'mcg/dL', low: 60, high: 170, note: 'Fluctuates diurnally; best fasting AM' },
+  { id: 'lc_tsat', panel: 'Anemia', en: 'Transferrin Saturation (TSAT)', ar: 'تشبع الترانسفيرين', unit: '%', low: 20, high: 50, note: '<20% indicates functional/absolute iron deficiency' },
+  { id: 'lc_mcv', panel: 'Anemia', en: 'MCV', ar: 'متوسط حجم كرية الدم', unit: 'fL', low: 80, high: 100, note: '<80 microcytic (iron); >100 macrocytic (B12/folate)' },
+  // Vitamins
+  { id: 'lc_vitd', panel: 'Vitamins', en: 'Vitamin D (25-OH)', ar: 'فيتامين د (25-OH)', unit: 'ng/mL', low: 30, high: 100, note: 'Deficient <20; insufficient 20–29 ng/mL' },
+  { id: 'lc_b12', panel: 'Vitamins', en: 'Vitamin B12', ar: 'فيتامين ب12', unit: 'pg/mL', low: 200, high: 900, note: 'Screen long-term Metformin, PPI, vegan, bariatric' },
+  { id: 'lc_folate', panel: 'Vitamins', en: 'Serum Folate (B9)', ar: 'حمض الفوليك', unit: 'ng/mL', low: 3.1, high: 17.5, note: 'Essential pre-conception & in macrocytic anemia' },
+  // Protein Status & Inflammation
+  { id: 'lc_alb', panel: 'Protein Status', en: 'Serum Albumin', ar: 'الألبومين بالدم', unit: 'g/dL', low: 3.5, high: 5.0, note: 'Marker of inflammation & liver/renal loss' },
+  { id: 'lc_prealb', panel: 'Protein Status', en: 'Prealbumin (Transthyretin)', ar: 'البري ألبومين', unit: 'mg/dL', low: 18, high: 38, note: 'Short half-life (~2d) visceral protein trend' },
+  { id: 'lc_crp', panel: 'Inflammation', en: 'CRP (hs-CRP)', ar: 'البروتين التفاعلي C', unit: 'mg/L', low: 0, high: 3.0, note: '<1 low CV risk, 1–3 moderate, >3 high' },
+  // Thyroid
+  { id: 'lc_tsh', panel: 'Thyroid', en: 'TSH', ar: 'هرمون الغدة الدرقية TSH', unit: 'uIU/mL', low: 0.4, high: 4.0, note: 'Screen in unexplained weight change & dyslipidemia' },
+  { id: 'lc_ft4', panel: 'Thyroid', en: 'Free T4', ar: 'هرمون T4 الحر', unit: 'ng/dL', low: 0.8, high: 1.8, note: 'Interpret alongside TSH' },
+];
+
 export function runMigrationsAndSeed() {
   const hasMig = db.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'`).get();
   if (!hasMig) {
@@ -450,6 +614,10 @@ export function runMigrationsAndSeed() {
       db.prepare(`INSERT INTO schema_migrations (version) VALUES (?)`).run('001_init');
     }
   }
+
+  // Always ensure Migration 002 tables exist (safe idempotent DDL)
+  db.exec(MIGRATION_002_SQL);
+  db.prepare(`INSERT OR IGNORE INTO schema_migrations (version) VALUES (?)`).run('002_enhancements');
 
   // Seed Roles & Permissions
   const roles = [
@@ -517,9 +685,9 @@ export function runMigrationsAndSeed() {
     );
   }
 
-  // Seed Food Exchanges
+  // Seed Food Exchanges (INSERT OR REPLACE so expanded items always refresh existing DBs)
   const insertEx = db.prepare(`
-    INSERT OR IGNORE INTO food_exchanges (id, name_en, name_ar, carbs_g, protein_g, fat_g, calories, source, examples_json)
+    INSERT OR REPLACE INTO food_exchanges (id, name_en, name_ar, carbs_g, protein_g, fat_g, calories, source, examples_json)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   for (const ex of EXCHANGE_GROUPS) {
@@ -533,6 +701,15 @@ export function runMigrationsAndSeed() {
   `);
   for (const p of MNT_PROTOCOLS) {
     insertProt.run(p.id, p.nameEn, p.nameAr, p.category, p.highRisk ? 1 : 0, JSON.stringify(p), JSON.stringify(p.references));
+  }
+
+  // Seed Lab Catalog (40 evidence-based clinical nutrition labs)
+  const insertLabCat = db.prepare(`
+    INSERT OR IGNORE INTO lab_catalog (id, tenant_id, panel_name, name_en, name_ar, unit, ref_low, ref_high, clinical_note)
+    VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  for (const lc of LAB_CATALOG_SEED) {
+    insertLabCat.run(lc.id, lc.panel, lc.en, lc.ar, lc.unit, lc.low, lc.high, lc.note);
   }
 
   // Seed Scientific References
