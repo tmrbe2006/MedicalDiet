@@ -1,0 +1,107 @@
+name: Build Windows EXE & Portable ZIP
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+
+      - name: Install dependencies, run scientific tests & build
+        run: |
+          npm install --no-audit --no-fund
+          npm run test:science
+          npm run build:all
+
+      - name: Prepare Self-Contained Windows Stage (No Electron)
+        shell: pwsh
+        run: |
+          $version = "1.0.0"
+          $stage = "windows\stage"
+          if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+          New-Item -ItemType Directory -Force -Path "$stage\windows\runtime", "$stage\dist", "$stage\docs", "windows\dist_installer" | Out-Null
+
+          Copy-Item -Recurse -Force "dist\*" "$stage\dist\"
+          Copy-Item -Force "windows\START.bat","windows\STOP.bat","windows\BACKUP.bat","windows\RESTORE.bat","windows\README_WINDOWS.md" "$stage\windows\"
+          if (Test-Path "docs") { Copy-Item -Recurse -Force "docs\*" "$stage\docs\" }
+          if (Test-Path ".env.example") { Copy-Item -Force ".env.example" "$stage\.env.example" }
+
+          $nodePath = (Get-Command node).Source
+          Copy-Item -Force $nodePath "$stage\windows\runtime\node.exe"
+
+          # Generate minimal runtime-only package.json (express + zod only)
+          $rootPkg = Get-Content -Raw "package.json" | ConvertFrom-Json
+          $runtimePkg = [ordered]@{
+            name = "medical-diet-calculator-pro"
+            version = $version
+            private = $true
+            type = "module"
+            dependencies = [ordered]@{
+              express = $rootPkg.dependencies.express
+              zod = $rootPkg.dependencies.zod
+            }
+          }
+          $runtimePkg | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 "$stage\package.json"
+
+          Push-Location $stage
+          npm install --omit=dev --ignore-scripts --no-audit --no-fund
+          Pop-Location
+
+      - name: Verify Self-Contained Runtime Bundle
+        shell: pwsh
+        run: |
+          $stage = "windows\stage"
+          $required = @(
+            "$stage\dist\index.html",
+            "$stage\dist\server.mjs",
+            "$stage\windows\runtime\node.exe",
+            "$stage\windows\START.bat",
+            "$stage\windows\STOP.bat",
+            "$stage\windows\BACKUP.bat",
+            "$stage\windows\RESTORE.bat",
+            "$stage\windows\README_WINDOWS.md",
+            "$stage\node_modules\express\package.json",
+            "$stage\node_modules\zod\package.json"
+          )
+          foreach ($f in $required) {
+            if (-not (Test-Path $f)) { throw "Missing required file: $f" }
+          }
+          & "$stage\windows\runtime\node.exe" --no-warnings --check "$stage\dist\server.mjs"
+          Push-Location $stage
+          & "$PWD\windows\runtime\node.exe" --no-warnings -e "import('express').then(()=>import('zod')).then(()=>import('node:sqlite')).then(()=>console.log('Runtime imports OK'))"
+          Pop-Location
+
+      - name: Create Portable ZIP (No .installed marker)
+        shell: pwsh
+        run: |
+          if (Test-Path "windows\stage\windows\.installed") { Remove-Item -Force "windows\stage\windows\.installed" }
+          Compress-Archive -Path "windows\stage\*" -DestinationPath "windows\dist_installer\MedicalDietCalculatorPro_Portable_1.0.0.zip" -CompressionLevel Optimal
+
+      - name: Mark Installed Mode & Install Inno Setup 6
+        shell: pwsh
+        run: |
+          Set-Content -Path "windows\stage\windows\.installed" -Value "installed"
+          choco install innosetup --yes --no-progress
+
+      - name: Compile Setup EXE Installer
+        shell: pwsh
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "windows\installer.iss"
+
+      - name: Upload Windows EXE & Portable ZIP Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: MedicalDietCalculatorPro-Windows-Release
+          path: |
+            windows/dist_installer/MedicalDietCalculatorPro_Setup_1.0.0.exe
+            windows/dist_installer/MedicalDietCalculatorPro_Portable_1.0.0.zip

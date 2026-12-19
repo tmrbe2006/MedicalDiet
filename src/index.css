@@ -1,0 +1,138 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --font-sans: 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
+  --font-arabic: 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Default Skin: Clinical Slate Teal */
+  --skin-accent: #0f766e;
+  --skin-accent-hover: #115e59;
+  --skin-accent-soft: #f0fdfa;
+  --skin-accent-soft-dark: #134e4a;
+  --skin-accent-fg: #ffffff;
+  --skin-sidebar: #f8fafc;
+  --skin-sidebar-border: #e2e8f0;
+  --skin-canvas: #f1f5f9;
+  --skin-surface: #ffffff;
+  --skin-surface-alt: #f8fafc;
+  --skin-border: #e2e8f0;
+  --skin-text: #0f172a;
+  --skin-text-muted: #475569;
+  --skin-text-subtle: #64748b;
+  --skin-ring: #0d9488;
+}
+
+.dark {
+  --skin-sidebar: #0b1120;
+  --skin-sidebar-border: #1e293b;
+  --skin-canvas: #0f172a;
+  --skin-surface: #131c31;
+  --skin-surface-alt: #182238;
+  --skin-border: #25334d;
+  --skin-text: #f1f5f9;
+  --skin-text-muted: #cbd5e1;
+  --skin-text-subtle: #94a3b8;
+  --skin-accent-soft: #134e4a;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--skin-canvas);
+    color: var(--skin-text);
+  }
+
+  html[lang="ar"] {
+    font-family: var(--font-arabic);
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--skin-canvas);
+    color: var(--skin-text);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .font-mono-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Skin utility helpers */
+.skin-bg-canvas { background-color: var(--skin-canvas); }
+.skin-bg-surface { background-color: var(--skin-surface); }
+.skin-bg-surface-alt { background-color: var(--skin-surface-alt); }
+.skin-bg-sidebar { background-color: var(--skin-sidebar); }
+.skin-border { border-color: var(--skin-border); }
+.skin-sidebar-border { border-color: var(--skin-sidebar-border); }
+.skin-text { color: var(--skin-text); }
+.skin-text-muted { color: var(--skin-text-muted); }
+.skin-text-subtle { color: var(--skin-text-subtle); }
+.skin-accent-bg { background-color: var(--skin-accent); color: var(--skin-accent-fg); }
+.skin-accent-bg:hover { background-color: var(--skin-accent-hover); }
+.skin-accent-text { color: var(--skin-accent); }
+.skin-accent-soft { background-color: var(--skin-accent-soft); }
+.skin-accent-border { border-color: var(--skin-accent); }
+
+/* Thin clinical scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.35);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.55);
+}
+
+/* A4 Print Stylesheet for Reports & Patient Charts */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 14mm;
+  }
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .print-area {
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+}
+
+.print-only {
+  display: none;
+}
+
+/* Reduced motion compliance */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
