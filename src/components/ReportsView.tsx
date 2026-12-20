@@ -10,6 +10,7 @@ import { calculateExtendedAnthropometry, calculateFullNutrientProfile } from '..
 import { EXCHANGE_GROUPS } from '../../shared/exchangeSystem.ts';
 import { useClinic } from '../contexts/ClinicContext.tsx';
 import { apiFetch } from '../api.ts';
+import type { SavedAssessmentDto } from './SaveAssessmentBar.tsx';
 
 const REPORT_TYPES = [
   { id: 'assessment', ar: '1. تقرير التقييم الغذائي الشامل', en: '1. Comprehensive Nutrition Assessment' },
@@ -34,6 +35,7 @@ type SectionId =
   | 'meal_plan'
   | 'labs'
   | 'medications'
+  | 'clinical_assessments'
   | 'exchanges'
   | 'recommendations'
   | 'references';
@@ -84,6 +86,7 @@ const DEFAULT_SECTIONS: SectionDef[] = [
   { id: 'meal_plan', ar: 'آخر خطة غذائية محفوظة', en: 'Latest Saved Meal Plan', visible: true },
   { id: 'labs', ar: 'نتائج التحاليل المعملية', en: 'Laboratory Results', visible: true },
   { id: 'medications', ar: 'الأدوية والمكملات والتداخلات', en: 'Medications & DDI Alerts', visible: true },
+  { id: 'clinical_assessments', ar: 'التقييمات السريرية وملاحظات ADIME المحفوظة', en: 'Saved Clinical Assessments & ADIME Notes', visible: true },
   { id: 'exchanges', ar: 'الجدول المرجعي للبدائل الغذائية (14 مجموعة)', en: 'Food Exchange Summary (14 Groups)', visible: false },
   { id: 'recommendations', ar: 'توصيات الأخصائي', en: 'Clinician Recommendations', visible: true },
   { id: 'references', ar: 'المراجع العلمية', en: 'Scientific References', visible: true },
@@ -141,6 +144,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ lang, user, selectedPa
   const [patientLabs, setPatientLabs] = useState<Array<Record<string, unknown>>>([]);
   const [patientMeds, setPatientMeds] = useState<{ medications: Array<Record<string, unknown>>; supplements: Array<Record<string, unknown>>; interactions: Array<{ severity: string; summaryAr?: string; summaryEn?: string; medication?: string; nutrients?: string }> }>({ medications: [], supplements: [], interactions: [] });
   const [latestPlan, setLatestPlan] = useState<Record<string, unknown> | null>(null);
+  const [patientAssessments, setPatientAssessments] = useState<SavedAssessmentDto[]>([]);
 
   const previewRef = useRef<HTMLDivElement>(null);
 
@@ -151,11 +155,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ lang, user, selectedPa
       const def = list.find((t) => t.isDefault);
       if (def && !activeTemplateId) {
         setActiveTemplateId(def.id);
-        setCfg((prev) => ({
-          ...prev,
-          ...def.config,
-          sections: Array.isArray(def.config?.sections) && def.config.sections.length > 0 ? def.config.sections : prev.sections,
-        }));
+        setCfg((prev) => {
+          const loaded = Array.isArray(def.config?.sections) && def.config.sections.length > 0 ? def.config.sections : prev.sections;
+          const existingIds = new Set(loaded.map((s) => s.id));
+          const merged = [...loaded, ...DEFAULT_SECTIONS.filter((d) => !existingIds.has(d.id))];
+          return { ...prev, ...def.config, sections: merged };
+        });
       }
     } catch {
       // ignore
@@ -171,6 +176,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ lang, user, selectedPa
       setPatientLabs([]);
       setPatientMeds({ medications: [], supplements: [], interactions: [] });
       setLatestPlan(null);
+      setPatientAssessments([]);
       return;
     }
     apiFetch<Array<Record<string, unknown>>>(`/api/labs/${selectedPatient.id}`).then(setPatientLabs).catch(() => setPatientLabs([]));
@@ -178,6 +184,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ lang, user, selectedPa
     apiFetch<Array<Record<string, unknown>>>(`/api/meal-plans?patientId=${selectedPatient.id}`)
       .then((plans) => setLatestPlan(plans[0] || null))
       .catch(() => setLatestPlan(null));
+    apiFetch<SavedAssessmentDto[]>(`/api/assessments/${selectedPatient.id}`)
+      .then(setPatientAssessments)
+      .catch(() => setPatientAssessments([]));
   }, [selectedPatient]);
 
   const applyPresetForReportType = (typeId: string) => {
@@ -189,8 +198,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ lang, user, selectedPa
       if (typeId === 'macros') return ['patient_summary', 'energy', 'macros', 'recommendations', 'references'].includes(id);
       if (typeId === 'weekly_plan' || typeId === 'monthly_plan') return ['patient_summary', 'energy', 'meal_plan', 'recommendations', 'references'].includes(id);
       if (typeId === 'exchanges') return ['patient_summary', 'energy', 'macros', 'exchanges', 'recommendations', 'references'].includes(id);
-      if (typeId === 'progress') return ['patient_summary', 'labs', 'medications', 'recommendations', 'references'].includes(id);
-      if (typeId === 'followup') return ['patient_summary', 'anthropometry', 'labs', 'recommendations', 'references'].includes(id);
+      if (typeId === 'progress') return ['patient_summary', 'labs', 'medications', 'clinical_assessments', 'recommendations', 'references'].includes(id);
+      if (typeId === 'followup') return ['patient_summary', 'anthropometry', 'labs', 'clinical_assessments', 'recommendations', 'references'].includes(id);
       return true;
     };
     setCfg((prev) => ({
@@ -254,10 +263,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ lang, user, selectedPa
   const loadTemplate = (t: SavedTemplate) => {
     setActiveTemplateId(t.id);
     setReportType(t.reportType || reportType);
+    const loaded = Array.isArray(t.config?.sections) && t.config.sections.length > 0 ? t.config.sections : DEFAULT_SECTIONS;
+    const existingIds = new Set(loaded.map((s) => s.id));
+    const merged = [...loaded, ...DEFAULT_SECTIONS.filter((d) => !existingIds.has(d.id))];
     setCfg({
       ...DEFAULT_CONFIG,
       ...t.config,
-      sections: Array.isArray(t.config?.sections) && t.config.sections.length > 0 ? t.config.sections : DEFAULT_SECTIONS,
+      sections: merged,
     });
     setTplMsg(lang === 'ar' ? `تم تحميل القالب: ${t.name}` : `Loaded template: ${t.name}`);
   };
@@ -665,6 +677,67 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ lang, user, selectedPa
             )}
           </div>
         );
+
+      case 'clinical_assessments': {
+        if (patientAssessments.length === 0) return null;
+        const adimeNotes = patientAssessments.filter((a) => a.assessmentType === 'adime');
+        const sevLabel = (sev: SavedAssessmentDto['severity']) => {
+          if (sev === 'rose') return 'text-rose-700';
+          if (sev === 'amber') return 'text-amber-700';
+          if (sev === 'emerald') return 'text-emerald-700';
+          if (sev === 'sky') return 'text-sky-700';
+          return 'text-slate-700';
+        };
+        return (
+          <div key={sec.id} className="space-y-3 text-xs">
+            <h3 className="text-sm font-bold border-b pb-1" style={headingStyle}>
+              {reportLang === 'ar' ? sec.ar : sec.en}
+            </h3>
+            <table className={tableClass}>
+              <thead className="bg-slate-100">
+                <tr>
+                  <th className={`${cellClass} text-start whitespace-nowrap`}>{reportLang === 'ar' ? 'التاريخ' : 'Date'}</th>
+                  <th className={`${cellClass} text-start`}>{reportLang === 'ar' ? 'التقييم' : 'Assessment'}</th>
+                  <th className={`${cellClass} text-center whitespace-nowrap`}>{reportLang === 'ar' ? 'الدرجة / المؤشر' : 'Score / Metric'}</th>
+                  <th className={`${cellClass} text-start`}>{reportLang === 'ar' ? 'الملخص' : 'Summary'}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {patientAssessments.map((a) => (
+                  <tr key={a.id}>
+                    <td className={`${cellClass} font-mono-num whitespace-nowrap`}>{a.assessedDate}</td>
+                    <td className={`${cellClass} font-medium`}>{reportLang === 'ar' ? a.titleAr : a.titleEn}</td>
+                    <td className={`${cellClass} text-center font-mono-num font-bold whitespace-nowrap ${sevLabel(a.severity)}`}>
+                      {a.scoreLabel || '—'}
+                    </td>
+                    <td className={cellClass}>
+                      {a.assessmentType === 'adime'
+                        ? (reportLang === 'ar' ? 'مرفق أدناه بالكامل' : 'Full note attached below')
+                        : (reportLang === 'ar' ? a.summaryAr : a.summaryEn) || '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {adimeNotes.map((note) => {
+              const fullText = (reportLang === 'ar' ? note.summaryAr : note.summaryEn) || note.summaryAr || note.summaryEn;
+              if (!fullText) return null;
+              return (
+                <div key={`adime-${note.id}`} className="border border-slate-300 rounded p-3 bg-white">
+                  <div className="font-bold text-[11px] mb-1.5 flex items-center justify-between border-b border-slate-200 pb-1">
+                    <span>{reportLang === 'ar' ? note.titleAr : note.titleEn}</span>
+                    <span className="font-mono-num font-normal text-slate-500">{note.assessedDate}</span>
+                  </div>
+                  <pre className="whitespace-pre-wrap font-sans text-[11px] leading-relaxed text-slate-800 m-0">
+                    {fullText}
+                  </pre>
+                </div>
+              );
+            })}
+          </div>
+        );
+      }
 
       case 'exchanges':
         return (

@@ -1,7 +1,8 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Plus, Trash2, Info, Pencil, FlaskConical, ListChecks, X, Save } from 'lucide-react';
+import { Plus, Trash2, Info, Pencil, FlaskConical, ListChecks, X, Save, Upload, Download } from 'lucide-react';
 import type { Lang } from '../../shared/i18n.ts';
 import type { PatientRecord } from '../types.ts';
+import { parseCsvRows, buildCsvDocument } from '../../shared/csvHelper.ts';
 import { apiFetch } from '../api.ts';
 
 interface LabRow {
@@ -72,6 +73,9 @@ export const LabsView: React.FC<LabsViewProps> = ({ lang, selectedPatient }) => 
   });
   const [catMsg, setCatMsg] = useState('');
   const [catSearch, setCatSearch] = useState('');
+  const [importOpen, setImportOpen] = useState(false);
+  const [csvText, setCsvText] = useState('');
+  const [importMsg, setImportMsg] = useState('');
 
   const loadCatalog = useCallback(async () => {
     const items = await apiFetch<LabCatalogItem[]>('/api/lab-catalog');
@@ -233,6 +237,37 @@ export const LabsView: React.FC<LabsViewProps> = ({ lang, selectedPatient }) => 
             {isAr ? `دليل التحاليل (${catalog.length})` : `Lab Catalog Manager (${catalog.length})`}
           </button>
         </div>
+
+        {tab === 'results' && selectedPatient && (
+          <div className="flex items-center gap-2 text-xs">
+            <button
+              type="button"
+              onClick={() => {
+                const doc = buildCsvDocument(
+                  ['test_date', 'panel_name', 'test_name', 'value', 'unit', 'ref_low', 'ref_high', 'flag', 'notes'],
+                  labs.map((l) => [l.test_date, l.panel_name, l.test_name, l.value, l.unit, l.ref_low ?? '', l.ref_high ?? '', l.flag, l.notes || '']),
+                );
+                const blob = new Blob([doc], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `labs-${selectedPatient.patient_code}.csv`;
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border skin-border skin-bg-surface skin-text font-medium cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" /> {isAr ? 'تصدير CSV' : 'Export CSV'}
+            </button>
+            <button
+              type="button"
+              onClick={() => { setImportMsg(''); setImportOpen(true); }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg skin-accent-bg font-medium cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5" /> {isAr ? 'استيراد تحاليل CSV' : 'Import CSV'}
+            </button>
+          </div>
+        )}
       </div>
 
       {tab === 'results' && (
@@ -500,6 +535,81 @@ export const LabsView: React.FC<LabsViewProps> = ({ lang, selectedPatient }) => 
                 <button type="submit" className="px-4 py-1.5 rounded skin-accent-bg font-medium cursor-pointer">{isAr ? 'حفظ التعديل' : 'Save Changes'}</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Bulk CSV Lab Import Modal */}
+      {importOpen && selectedPatient && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 no-print">
+          <div className="skin-bg-surface border skin-border rounded-xl w-full max-w-xl p-5 space-y-3 text-xs">
+            <div className="flex items-center justify-between border-b skin-border pb-2">
+              <h3 className="text-sm font-bold skin-text">{isAr ? 'استيراد نتائج التحاليل من CSV / Excel' : 'Bulk Import Lab Results (CSV)'}</h3>
+              <button type="button" onClick={() => setImportOpen(false)} className="skin-text-muted cursor-pointer"><X className="w-4 h-4" /></button>
+            </div>
+            <p className="skin-text-muted">
+              {isAr
+                ? 'الأعمدة المطلوبة: test_date, panel_name, test_name, value, unit, ref_low, ref_high, notes'
+                : 'Columns: test_date, panel_name, test_name, value, unit, ref_low, ref_high, notes'}
+            </p>
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                file.text().then(setCsvText).catch(() => {});
+              }}
+              className="block w-full text-xs"
+            />
+            <textarea
+              rows={6}
+              dir="ltr"
+              value={csvText}
+              onChange={(e) => setCsvText(e.target.value)}
+              placeholder={`test_date,panel_name,test_name,value,unit,ref_low,ref_high,notes\n2026-12-19,Glycemic,HbA1c,6.8,%,4.0,5.6,Follow-up\n2026-12-19,Lipid Profile,LDL Cholesterol,135,mg/dL,0,99,Fasting`}
+              className="w-full p-2.5 rounded border skin-border skin-bg-surface font-mono text-[11px]"
+            />
+            {importMsg && <div className="text-xs font-medium skin-accent-text">{importMsg}</div>}
+            <div className="flex justify-end gap-2 pt-2 border-t skin-border">
+              <button type="button" onClick={() => setImportOpen(false)} className="px-3 py-1.5 rounded border skin-border cursor-pointer">{isAr ? 'إغلاق' : 'Close'}</button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const { rows } = parseCsvRows(csvText);
+                  const mapped = rows
+                    .map((r) => ({
+                      testDate: /^\d{4}-\d{2}-\d{2}$/.test(r.test_date || '') ? r.test_date : undefined,
+                      panelName: r.panel_name || 'General',
+                      testName: r.test_name || r.test || '',
+                      value: Number(r.value),
+                      unit: r.unit || '',
+                      refLow: r.ref_low ? Number(r.ref_low) : null,
+                      refHigh: r.ref_high ? Number(r.ref_high) : null,
+                      notes: r.notes || '',
+                    }))
+                    .filter((r) => r.testName && Number.isFinite(r.value));
+                  if (mapped.length === 0) {
+                    setImportMsg(isAr ? 'لم يتم العثور على صفوف صالحة.' : 'No valid rows found.');
+                    return;
+                  }
+                  try {
+                    const res = await apiFetch<{ inserted: number }>('/api/labs/import', {
+                      method: 'POST',
+                      body: JSON.stringify({ patientId: selectedPatient.id, rows: mapped }),
+                    });
+                    setImportMsg(isAr ? `تم استيراد ${res.inserted} تحليل بنجاح ✓` : `Imported ${res.inserted} lab rows ✓`);
+                    loadLabs();
+                    setTimeout(() => setImportOpen(false), 1200);
+                  } catch (err) {
+                    setImportMsg((err as Error).message);
+                  }
+                }}
+                className="px-4 py-1.5 rounded skin-accent-bg font-semibold cursor-pointer"
+              >
+                {isAr ? 'استيراد الآن' : 'Import Now'}
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -548,6 +548,103 @@ CREATE TABLE IF NOT EXISTS report_designer_templates (
   FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_report_design_tenant ON report_designer_templates(tenant_id);
+
+-- 33. Saved Clinical Assessments, Screening Results & ADIME Notes
+CREATE TABLE IF NOT EXISTS clinical_assessments (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  patient_id TEXT NOT NULL,
+  assessment_type TEXT NOT NULL,
+  title_ar TEXT NOT NULL,
+  title_en TEXT NOT NULL,
+  score_label TEXT NOT NULL DEFAULT '',
+  severity TEXT NOT NULL DEFAULT 'normal',
+  summary_ar TEXT NOT NULL DEFAULT '',
+  summary_en TEXT NOT NULL DEFAULT '',
+  payload_json TEXT NOT NULL DEFAULT '{}',
+  assessed_by TEXT NOT NULL DEFAULT '',
+  assessed_date TEXT NOT NULL DEFAULT (date('now')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+  FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_clin_assess_patient ON clinical_assessments(tenant_id, patient_id, assessed_date);
+
+-- 34. 24-Hour Dietary Recalls & FFQ Assessments
+CREATE TABLE IF NOT EXISTS dietary_recalls (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  patient_id TEXT NOT NULL,
+  recall_date TEXT NOT NULL DEFAULT (date('now')),
+  items_json TEXT NOT NULL DEFAULT '[]',
+  totals_json TEXT NOT NULL DEFAULT '{}',
+  targets_json TEXT NOT NULL DEFAULT '{}',
+  ffq_json TEXT NOT NULL DEFAULT '{}',
+  ffq_score INTEGER NOT NULL DEFAULT 0,
+  notes TEXT NOT NULL DEFAULT '',
+  created_by TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+  FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_recalls_patient ON dietary_recalls(tenant_id, patient_id, recall_date);
+
+-- 35. Clinic Appointments Schedule
+CREATE TABLE IF NOT EXISTS clinic_appointments (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  patient_id TEXT NOT NULL,
+  appt_date TEXT NOT NULL,
+  appt_time TEXT NOT NULL DEFAULT '10:00',
+  duration_min INTEGER NOT NULL DEFAULT 30,
+  visit_type TEXT NOT NULL DEFAULT 'followup',
+  status TEXT NOT NULL DEFAULT 'scheduled',
+  notes TEXT NOT NULL DEFAULT '',
+  created_by TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+  FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_appts_tenant_date ON clinic_appointments(tenant_id, appt_date);
+
+-- 36. Patient Subscription / Session Packages
+CREATE TABLE IF NOT EXISTS patient_packages (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  patient_id TEXT NOT NULL,
+  package_name TEXT NOT NULL,
+  total_sessions INTEGER NOT NULL DEFAULT 4,
+  used_sessions INTEGER NOT NULL DEFAULT 0,
+  price REAL NOT NULL DEFAULT 0,
+  currency TEXT NOT NULL DEFAULT 'EGP',
+  start_date TEXT NOT NULL DEFAULT (date('now')),
+  expiry_date TEXT,
+  status TEXT NOT NULL DEFAULT 'active',
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+  FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_pkgs_tenant ON patient_packages(tenant_id, patient_id);
+
+-- 37. Clinic Payment Receipts
+CREATE TABLE IF NOT EXISTS clinic_receipts (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  patient_id TEXT NOT NULL,
+  package_id TEXT,
+  receipt_no TEXT NOT NULL,
+  amount REAL NOT NULL DEFAULT 0,
+  currency TEXT NOT NULL DEFAULT 'EGP',
+  payment_method TEXT NOT NULL DEFAULT 'cash',
+  issued_date TEXT NOT NULL DEFAULT (date('now')),
+  description TEXT NOT NULL DEFAULT '',
+  issued_by TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+  FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_receipts_tenant_date ON clinic_receipts(tenant_id, issued_date);
 `;
 
 const LAB_CATALOG_SEED: Array<{ id: string; panel: string; en: string; ar: string; unit: string; low: number | null; high: number | null; note: string }> = [

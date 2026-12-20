@@ -9,10 +9,23 @@ import {
   Tooltip,
   ReferenceLine,
 } from 'recharts';
-import { Plus } from 'lucide-react';
+import { Plus, AlertTriangle, FlaskConical, ClipboardCheck } from 'lucide-react';
 import type { Lang } from '../../shared/i18n.ts';
 import type { PatientRecord } from '../types.ts';
+import type { SavedAssessmentDto } from './SaveAssessmentBar.tsx';
 import { apiFetch } from '../api.ts';
+
+interface LabTrendRow {
+  id: string;
+  test_date: string;
+  panel_name: string;
+  test_name: string;
+  value: number;
+  unit: string;
+  ref_low: number | null;
+  ref_high: number | null;
+  flag: string;
+}
 
 interface VisitRow {
   id: string;
@@ -43,10 +56,19 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({ lang, selectedPatien
   const [compliancePct, setCompliancePct] = useState(85);
   const [feedback, setFeedback] = useState('');
   const [clinicalNotes, setClinicalNotes] = useState('');
+  const [labs, setLabs] = useState<LabTrendRow[]>([]);
+  const [assessments, setAssessments] = useState<SavedAssessmentDto[]>([]);
+  const [selectedTest, setSelectedTest] = useState<string>('');
 
   const loadVisits = () => {
     if (!selectedPatient) return;
-    apiFetch<VisitRow[]>(`/api/visits/${selectedPatient.id}`).then(setVisits);
+    apiFetch<VisitRow[]>(`/api/visits/${selectedPatient.id}`).then(setVisits).catch(() => setVisits([]));
+    apiFetch<LabTrendRow[]>(`/api/labs/${selectedPatient.id}`).then((rows) => {
+      setLabs(rows);
+      const uniqueNames = Array.from(new Set(rows.map((r) => r.test_name)));
+      setSelectedTest((prev) => (prev && uniqueNames.includes(prev) ? prev : uniqueNames[0] || ''));
+    }).catch(() => setLabs([]));
+    apiFetch<SavedAssessmentDto[]>(`/api/assessments/${selectedPatient.id}`).then(setAssessments).catch(() => setAssessments([]));
   };
 
   useEffect(() => {
@@ -56,6 +78,8 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({ lang, selectedPatien
       loadVisits();
     } else {
       setVisits([]);
+      setLabs([]);
+      setAssessments([]);
     }
   }, [selectedPatient]);
 
@@ -95,8 +119,83 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({ lang, selectedPatien
   const weightDelta = latest && prev ? +(latest.weight_kg - prev.weight_kg).toFixed(2) : null;
   const waistDelta = latest && prev && latest.waist_cm && prev.waist_cm ? +(latest.waist_cm - prev.waist_cm).toFixed(1) : null;
 
+  // Longitudinal biomarker grouping & clinical alerts
+  const uniqueLabNames = Array.from(new Set(labs.map((l) => l.test_name)));
+  const selectedSeries = labs
+    .filter((l) => l.test_name === selectedTest)
+    .slice()
+    .sort((a, b) => a.test_date.localeCompare(b.test_date));
+  const refLow = selectedSeries[selectedSeries.length - 1]?.ref_low ?? null;
+  const refHigh = selectedSeries[selectedSeries.length - 1]?.ref_high ?? null;
+
+  const trendAlerts: Array<{ severity: 'rose' | 'amber'; textAr: string; textEn: string }> = [];
+  if (latest && prev) {
+    const days = Math.max(1, (Date.parse(latest.visit_date) - Date.parse(prev.visit_date)) / 86400000);
+    const pctPerWeek = ((latest.weight_kg - prev.weight_kg) / Math.max(1, prev.weight_kg)) * 100 * (7 / days);
+    if (pctPerWeek < -1.5) {
+      trendAlerts.push({
+        severity: 'rose',
+        textAr: `تنبيه: نزول وزن سريع بمعدل ${pctPerWeek.toFixed(1)}% أسبوعياً — راقب فقدان الكتلة العضلية.`,
+        textEn: `Rapid weight loss: ${pctPerWeek.toFixed(1)}%/week — monitor lean mass loss.`,
+      });
+    } else if (pctPerWeek > 1.5) {
+      trendAlerts.push({
+        severity: 'amber',
+        textAr: `تنبيه: زيادة وزن سريعة بمعدل +${pctPerWeek.toFixed(1)}% أسبوعياً — راجع احتباس السوائل أو السعرات.`,
+        textEn: `Rapid weight gain: +${pctPerWeek.toFixed(1)}%/week — check fluid retention or surplus.`,
+      });
+    }
+  }
+  const byTest = new Map<string, LabTrendRow[]>();
+  labs.forEach((l) => {
+    const arr = byTest.get(l.test_name) || [];
+    arr.push(l);
+    byTest.set(l.test_name, arr);
+  });
+  byTest.forEach((arr, name) => {
+    const sorted = arr.slice().sort((a, b) => a.test_date.localeCompare(b.test_date));
+    const last = sorted[sorted.length - 1];
+    const first = sorted[0];
+    if (last.flag === 'high' || last.flag === 'low') {
+      trendAlerts.push({
+        severity: last.flag === 'high' ? 'rose' : 'amber',
+        textAr: `${name}: آخر قراءة ${last.value} ${last.unit} (${last.flag === 'high' ? 'مرتفع عن المدى' : 'منخفض عن المدى'}).`,
+        textEn: `${name}: latest ${last.value} ${last.unit} (${last.flag === 'high' ? 'above ref' : 'below ref'}).`,
+      });
+    }
+    if (sorted.length >= 2 && /hba1c|تراكمي/i.test(name) && last.value - first.value >= 0.3) {
+      trendAlerts.push({
+        severity: 'rose',
+        textAr: `تدهور في ${name}: ارتفع من ${first.value} إلى ${last.value} (+${(last.value - first.value).toFixed(1)}%).`,
+        textEn: `Worsening ${name}: rose from ${first.value} to ${last.value}.`,
+      });
+    }
+  });
+  const criticalAssessments = assessments.filter((a) => a.severity === 'rose').slice(0, 2);
+  criticalAssessments.forEach((a) => {
+    trendAlerts.push({
+      severity: 'rose',
+      textAr: `تقييم عالي الخطورة: ${a.titleAr} (${a.scoreLabel || a.assessedDate}).`,
+      textEn: `High-risk assessment: ${a.titleEn} (${a.scoreLabel || a.assessedDate}).`,
+    });
+  });
+
   return (
     <div className="space-y-5">
+      {trendAlerts.length > 0 && (
+        <div className="rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50/70 dark:bg-rose-950/30 p-3.5 space-y-1.5 text-xs">
+          <div className="font-bold text-rose-800 dark:text-rose-300 flex items-center gap-1.5">
+            <AlertTriangle className="w-4 h-4" />
+            {lang === 'ar' ? `تنبيهات المتابعة السريرية التلقائية (${trendAlerts.length})` : `Automatic Clinical Follow-up Alerts (${trendAlerts.length})`}
+          </div>
+          {trendAlerts.slice(0, 6).map((al, i) => (
+            <div key={i} className={al.severity === 'rose' ? 'text-rose-700 dark:text-rose-300' : 'text-amber-800 dark:text-amber-300'}>
+              • {lang === 'ar' ? al.textAr : al.textEn}
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Progress Summary vs Previous Visit */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="skin-bg-surface border skin-border rounded-lg p-4">
@@ -208,6 +307,62 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({ lang, selectedPatien
               </ResponsiveContainer>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Longitudinal Lab Trends & Assessments */}
+      {(uniqueLabNames.length > 0 || assessments.length > 0) && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {uniqueLabNames.length > 0 && (
+            <div className="lg:col-span-7 skin-bg-surface border skin-border rounded-lg p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold skin-text flex items-center gap-1.5">
+                  <FlaskConical className="w-4 h-4 skin-accent-text" />
+                  {lang === 'ar' ? 'منحنى تطور التحاليل المعملية عبر الزمن' : 'Longitudinal Lab Biomarker Trend'}
+                </h3>
+                <select value={selectedTest} onChange={(e) => setSelectedTest(e.target.value)} className="no-print px-2.5 py-1 text-xs rounded border skin-border skin-bg-surface skin-text max-w-[240px]">
+                  {uniqueLabNames.map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </div>
+              <div className="h-56" dir="ltr">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={selectedSeries}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.2)" />
+                    <XAxis dataKey="test_date" tick={{ fontSize: 11 }} />
+                    <YAxis domain={['auto', 'auto']} tick={{ fontSize: 11 }} />
+                    <Tooltip contentStyle={{ backgroundColor: 'var(--skin-surface)', borderColor: 'var(--skin-border)', fontSize: '12px' }} />
+                    <Line type="monotone" dataKey="value" name={selectedTest} stroke="#0284c7" strokeWidth={2.5} dot={{ r: 4 }} />
+                    {refHigh !== null && <ReferenceLine y={refHigh} stroke="#dc2626" strokeDasharray="4 4" label={{ value: 'High', fontSize: 10 }} />}
+                    {refLow !== null && <ReferenceLine y={refLow} stroke="#16a34a" strokeDasharray="4 4" label={{ value: 'Low', fontSize: 10 }} />}
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          )}
+
+          {assessments.length > 0 && (
+            <div className={`${uniqueLabNames.length > 0 ? 'lg:col-span-5' : 'lg:col-span-12'} skin-bg-surface border skin-border rounded-lg p-5 space-y-2.5`}>
+              <h3 className="text-sm font-semibold skin-text flex items-center gap-1.5">
+                <ClipboardCheck className="w-4 h-4 skin-accent-text" />
+                {lang === 'ar' ? `سجل التقييمات السريرية (${assessments.length})` : `Saved Clinical Assessments (${assessments.length})`}
+              </h3>
+              <div className="space-y-2 max-h-56 overflow-y-auto text-xs">
+                {assessments.slice(0, 12).map((a) => (
+                  <div key={a.id} className="p-2.5 rounded-lg border skin-border flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-semibold skin-text truncate">{lang === 'ar' ? a.titleAr : a.titleEn}</div>
+                      <div className="text-[11px] skin-text-subtle">{a.assessedDate}</div>
+                    </div>
+                    <span className={`font-mono-num font-bold shrink-0 ${
+                      a.severity === 'rose' ? 'text-rose-700 dark:text-rose-400' : a.severity === 'amber' ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'
+                    }`}>
+                      {a.scoreLabel || '—'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

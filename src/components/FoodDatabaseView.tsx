@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Search, Plus, X, Globe2 } from 'lucide-react';
+import { Search, Plus, X, Globe2, Upload, Download } from 'lucide-react';
 import type { Lang } from '../../shared/i18n.ts';
 import { FOOD_COUNTRIES } from '../../shared/foodData.ts';
+import { parseCsvRows, buildCsvDocument } from '../../shared/csvHelper.ts';
 import type { FoodItemDto } from '../types.ts';
 import { apiFetch } from '../api.ts';
 
@@ -18,6 +19,9 @@ export const FoodDatabaseView: React.FC<FoodDatabaseViewProps> = ({ lang }) => {
   const [search, setSearch] = useState('');
   const [selectedFood, setSelectedFood] = useState<FoodItemDto | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [csvText, setCsvText] = useState('');
+  const [importMsg, setImportMsg] = useState('');
   const [form, setForm] = useState({
     nameAr: '', nameEn: '', categoryId: 'egyptian', calories: 100, protein: 5, carbs: 15, fat: 2,
     saturatedFat: 0.5, fiber: 2, sugar: 1, sodium: 100, potassium: 150, calcium: 20, iron: 1,
@@ -88,14 +92,42 @@ export const FoodDatabaseView: React.FC<FoodDatabaseViewProps> = ({ lang }) => {
               {foods.length} {isAr ? 'صنف' : 'foods'}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={() => setAddOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md skin-accent-bg cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            {isAr ? 'إضافة صنف غذائي' : 'Add Custom Food'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const doc = buildCsvDocument(
+                  ['code', 'name_ar', 'name_en', 'calories', 'protein', 'carbs', 'fat', 'fiber', 'sodium', 'potassium', 'calcium', 'iron'],
+                  foods.map((f) => [f.code, f.nameAr, f.nameEn, f.calories, f.protein, f.carbs, f.fat, f.fiber, f.sodium, f.potassium, f.calcium, f.iron]),
+                );
+                const blob = new Blob([doc], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'foods-export.csv';
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border skin-border skin-bg-surface skin-text cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" /> CSV
+            </button>
+            <button
+              type="button"
+              onClick={() => { setImportMsg(''); setImportOpen(true); }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border skin-border skin-bg-surface skin-text cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5" /> {isAr ? 'استيراد CSV' : 'Import CSV'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setAddOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md skin-accent-bg cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              {isAr ? 'إضافة صنف غذائي' : 'Add Custom Food'}
+            </button>
+          </div>
         </div>
 
         {/* Country Filter Bar */}
@@ -278,6 +310,82 @@ export const FoodDatabaseView: React.FC<FoodDatabaseViewProps> = ({ lang }) => {
                 <button type="submit" className="px-4 py-1.5 rounded skin-accent-bg font-medium cursor-pointer">{isAr ? 'حفظ الصنف' : 'Save Food'}</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {importOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 no-print">
+          <div className="skin-bg-surface border skin-border rounded-xl w-full max-w-xl p-5 space-y-3 text-xs">
+            <div className="flex items-center justify-between border-b skin-border pb-2">
+              <h3 className="text-sm font-bold skin-text">{isAr ? 'استيراد أطعمة مخصصة من CSV / Excel' : 'Bulk Import Custom Foods (CSV)'}</h3>
+              <button type="button" onClick={() => setImportOpen(false)} className="skin-text-muted cursor-pointer"><X className="w-4 h-4" /></button>
+            </div>
+            <p className="skin-text-muted">
+              {isAr
+                ? 'الأعمدة: name_ar, name_en, calories, protein, carbs, fat, fiber, sodium, potassium, calcium, iron'
+                : 'Columns: name_ar, name_en, calories, protein, carbs, fat, fiber, sodium, potassium, calcium, iron'}
+            </p>
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                file.text().then(setCsvText).catch(() => {});
+              }}
+              className="block w-full text-xs"
+            />
+            <textarea
+              rows={6}
+              dir="ltr"
+              value={csvText}
+              onChange={(e) => setCsvText(e.target.value)}
+              placeholder={`name_ar,name_en,calories,protein,carbs,fat,fiber,sodium,potassium,calcium,iron\nخبز شوفان عيادي,Clinic Oat Bread,240,9,42,4,6,320,180,35,2.1`}
+              className="w-full p-2.5 rounded border skin-border skin-bg-surface font-mono text-[11px]"
+            />
+            {importMsg && <div className="text-xs font-medium skin-accent-text">{importMsg}</div>}
+            <div className="flex justify-end gap-2 pt-2 border-t skin-border">
+              <button type="button" onClick={() => setImportOpen(false)} className="px-3 py-1.5 rounded border skin-border cursor-pointer">{isAr ? 'إغلاق' : 'Close'}</button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const { rows } = parseCsvRows(csvText);
+                  const mapped = rows
+                    .map((r) => ({
+                      nameAr: r.name_ar || r.name_en || '',
+                      nameEn: r.name_en || r.name_ar || '',
+                      calories: Number(r.calories),
+                      protein: Number(r.protein || 0),
+                      carbs: Number(r.carbs || 0),
+                      fat: Number(r.fat || 0),
+                      fiber: Number(r.fiber || 0),
+                      sodium: Number(r.sodium || 0),
+                      potassium: Number(r.potassium || 0),
+                      calcium: Number(r.calcium || 0),
+                      iron: Number(r.iron || 0),
+                    }))
+                    .filter((f) => f.nameAr && Number.isFinite(f.calories));
+                  if (mapped.length === 0) {
+                    setImportMsg(isAr ? 'لم يتم العثور على أصناف صالحة.' : 'No valid food rows found.');
+                    return;
+                  }
+                  try {
+                    const res = await apiFetch<{ inserted: number }>('/api/foods/import', {
+                      method: 'POST',
+                      body: JSON.stringify({ rows: mapped }),
+                    });
+                    setImportMsg(isAr ? `تم استيراد ${res.inserted} صنف غذائي بنجاح ✓` : `Imported ${res.inserted} foods ✓`);
+                    loadFoods();
+                    setTimeout(() => setImportOpen(false), 1200);
+                  } catch (err) {
+                    setImportMsg((err as Error).message);
+                  }
+                }}
+                className="px-4 py-1.5 rounded skin-accent-bg font-semibold cursor-pointer"
+              >
+                {isAr ? 'استيراد الآن' : 'Import Now'}
+              </button>
+            </div>
           </div>
         </div>
       )}

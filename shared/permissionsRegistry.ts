@@ -101,6 +101,88 @@ export const SCREEN_PERMISSION_REGISTRY: ScreenPermDef[] = [
     ],
   },
   {
+    id: 'clinicalCare',
+    ar: 'الفحص السريري والتغذية الأنبوبية/الوريدية',
+    en: 'Clinical Screening & EN/PN',
+    fields: [
+      { key: 'nrs_must_mnasf', ar: 'فحص سوء التغذية (NRS-2002 / MUST / MNA-SF)', en: 'Malnutrition Screening Tools' },
+      { key: 'glim_refeeding', ar: 'تشخيص GLIM وخطر إعادة التغذية', en: 'GLIM & Refeeding Risk' },
+      { key: 'en_calculator', ar: 'حاسبة التغذية الأنبوبية (EN)', en: 'Enteral Nutrition (EN)' },
+      { key: 'pn_calculator', ar: 'حاسبة التغذية الوريدية (TPN / PPN)', en: 'Parenteral Nutrition (PN)' },
+    ],
+  },
+  {
+    id: 'specialtyCalcs',
+    ar: 'السكري والكبد والكلى والحديد',
+    en: 'Diabetes, Liver, Renal & Iron',
+    fields: [
+      { key: 'insulin_dosing', ar: 'حاسبات الأنسولين (TDD/ICR/ISF)', en: 'Insulin Dosing Calculators' },
+      { key: 'tir_gl_gdm', ar: 'TIR وGMI والحمل الجلايسيمي وGDM', en: 'TIR, GL & GDM Distribution' },
+      { key: 'liver_scores', ar: 'مؤشرات الكبد (FIB-4/Child-Pugh/MELD)', en: 'Liver Scores' },
+      { key: 'lipids_iron_dialysis', ar: 'Sampson LDL وGanzoni والغسيل الكلوي', en: 'Sampson LDL, Ganzoni & Dialysis' },
+    ],
+  },
+  {
+    id: 'specialTools',
+    ar: 'الحالات الخاصة ومسار الوزن وADIME',
+    en: 'Special Cases, Hall & ADIME',
+    fields: [
+      { key: 'special_weights', ar: 'البتر والوزن الجاف والحمل والحروق', en: 'Amputation, Dry Weight, Pregnancy & Burns' },
+      { key: 'hall_trajectory', ar: 'توقّع مسار الوزن الديناميكي (Hall/NIH)', en: 'Dynamic Weight Trajectory' },
+      { key: 'adime_generator', ar: 'مولّد الملاحظة السريرية ADIME', en: 'ADIME Note Generator' },
+      { key: 'food_clinical_tags', ar: 'تصنيفات PRAL/FODMAP/Oxalate/Purine', en: 'Clinical Food Flags' },
+    ],
+  },
+  {
+    id: 'sportsPediatrics',
+    ar: 'التغذية الرياضية والأطفال والرضّع',
+    en: 'Sports Nutrition & Pediatrics',
+    fields: [
+      { key: 'ea_reds', ar: 'الطاقة المتاحة RED-S والتعرّق', en: 'RED-S & Sweat Rate' },
+      { key: 'skinfolds', ar: 'ثنيات الجلد Jackson-Pollock', en: 'Skinfold %BF' },
+      { key: 'ped_catchup_muac', ar: 'تعويض النمو وMUAC', en: 'Catch-Up Growth & MUAC' },
+      { key: 'ped_fluids_formula', ar: 'السوائل والرضاعة الصناعية', en: 'Fluids & Infant Formula' },
+    ],
+  },
+  {
+    id: 'wellnessPractice',
+    ar: 'القلب والأورام وجراحات السمنة وأدوات العيادة',
+    en: 'Cardio, Bariatrics, Oncology & Tools',
+    fields: [
+      { key: 'cardio_medas', ar: 'VAI/LAP/HSI ومقياس MEDAS-14', en: 'Cardiometabolic & MEDAS-14' },
+      { key: 'bariatrics_oncology', ar: 'جراحات السمنة والأورام PG-SGA', en: 'Bariatrics & Oncology' },
+      { key: 'fasting_grocery_progress', ar: 'رمضان والمشتريات وبطاقة قبل/بعد', en: 'Fasting, Grocery & Progress Card' },
+    ],
+  },
+  {
+    id: 'dietaryRecall',
+    ar: 'الاستدعاء الغذائي 24 ساعة وFFQ',
+    en: '24h Dietary Recall & FFQ',
+    fields: [
+      { key: 'recall_builder', ar: 'إدخال الوجبات وتحليل الفجوة', en: 'Recall Entry & Gap Analysis' },
+      { key: 'ffq_scoring', ar: 'استبيان تكرار الطعام FFQ', en: 'FFQ Scoring' },
+    ],
+  },
+  {
+    id: 'patientHandout',
+    ar: 'بطاقة المريض ومشاركة واتساب / QR',
+    en: 'Patient Handout & WhatsApp / QR',
+    fields: [
+      { key: 'handout_card', ar: 'بطاقة الملخص اليومي القابلة للطباعة', en: 'Printable Summary Card' },
+      { key: 'whatsapp_qr', ar: 'رابط واتساب ورمز QR', en: 'WhatsApp Share & QR Code' },
+    ],
+  },
+  {
+    id: 'clinicOps',
+    ar: 'المواعيد والباقات والإيصالات',
+    en: 'Clinic Schedule, Packages & Receipts',
+    fields: [
+      { key: 'appointments', ar: 'جدول المواعيد', en: 'Appointments' },
+      { key: 'packages', ar: 'الباقات والجلسات', en: 'Packages & Sessions' },
+      { key: 'receipts', ar: 'الإيصالات والفواتير البيضاء', en: 'Receipts & Billing' },
+    ],
+  },
+  {
     id: 'foods',
     ar: 'قاعدة الأغذية',
     en: 'Food Database',

@@ -14,6 +14,58 @@ import {
 } from '../shared/clinicalEngine.ts';
 import { calculateExchangeTotals } from '../shared/exchangeSystem.ts';
 import { detectDrugNutrientInteractions } from '../shared/medications.ts';
+import {
+  calculateNrs2002,
+  calculateMust,
+  calculateMnaSf,
+  evaluateGlim,
+  assessRefeedingRisk,
+  calculateEnteralRegimen,
+  calculateParenteralNutrition,
+} from '../shared/clinicalCare.ts';
+import {
+  calculateInsulinPlan,
+  calculateGlycemicLoad,
+  analyzeBloodGlucoseReadings,
+  calculateFib4,
+  calculateChildPugh,
+  calculateMeld,
+  calculateSampsonLdl,
+  calculateGanzoniIronDeficit,
+  calculateDialysisTargets,
+} from '../shared/clinicalPhase2.ts';
+import {
+  calculateAmputationAdjustedWeight,
+  calculateDryWeight,
+  calculatePregnancyGainTarget,
+  estimateHeightChumlea,
+  calculateBurnsTargets,
+  calculateNitrogenBalance,
+  simulateWeightTrajectory,
+  CLINICAL_FOOD_FLAGS,
+} from '../shared/clinicalPhase3.ts';
+import {
+  calculateEnergyAvailability,
+  calculateSweatRate,
+  calculateJacksonPollock3Site,
+  calculateCatchUpGrowth,
+  evaluatePediatricMuac,
+  calculatePediatricFluid,
+  calculateInfantFormula,
+} from '../shared/clinicalPhase4.ts';
+import {
+  calculateCardioMetabolic,
+  MEDAS_QUESTIONS,
+  scoreMedas,
+  calculateBariatricOutcomes,
+  calculatePgSgaShort,
+  splitFastingDay,
+  buildWeeklyGroceryList,
+} from '../shared/clinicalPhase5.ts';
+import { evaluateWhoPoint, buildWhoOverlaySeries } from '../shared/whoGrowth.ts';
+import { sumRecallItems, calculateRecallGaps, evaluateFfq } from '../shared/dietaryRecall.ts';
+import { checkFoodSafety } from '../shared/mealSafety.ts';
+import { parseCsvRows, sanitizeCsvCell } from '../shared/csvHelper.ts';
 
 export interface ScientificTestCase {
   id: string;
@@ -236,6 +288,415 @@ export function runAllScientificTests(): ScientificTestCase[] {
     equation: 'Keyword match against FDA/ADA table', expected: '2 alerts',
     actual: `${ddi.length} alerts`,
     passed: ddi.length === 2, tolerance: 'Exact',
+  });
+
+  // 7. Phase 1 — Screening, GLIM, Refeeding, EN & TPN
+  const nrs = calculateNrs2002({
+    ageYears: 75, bmi: 19.2, weightLossOver3Mo: true,
+    reducedIntakeLastWeek: true, severelyIll: false,
+    nutritionScore: 2, diseaseSeverityScore: 2,
+  });
+  cases.push({
+    id: 'NRS-01', category: 'Screening', name: 'NRS-2002 Age≥70 Bonus',
+    equation: '2 (Nut) + 2 (Disease) + 1 (Age≥70)', expected: '5 (At Risk)',
+    actual: `${nrs.totalScore} (${nrs.atRisk ? 'At Risk' : 'Low'})`,
+    passed: nrs.totalScore === 5 && nrs.atRisk, tolerance: 'Exact',
+  });
+
+  const must = calculateMust({ bmi: 19.5, unplannedWeightLossPct: 7, acuteDiseaseNoIntake5Days: true });
+  cases.push({
+    id: 'MUST-01', category: 'Screening', name: 'MUST Total Risk Score',
+    equation: '1 (BMI 18.5-20) + 1 (WL 5-10%) + 2 (Acute)', expected: '4 (high)',
+    actual: `${must.totalScore} (${must.riskLevel})`,
+    passed: must.totalScore === 4 && must.riskLevel === 'high', tolerance: 'Exact',
+  });
+
+  const mna = calculateMnaSf({ foodIntake: 1, weightLoss: 2, mobility: 2, stressOrDisease: 2, neuropsych: 2, bmiOrCc: 2 });
+  cases.push({
+    id: 'MNA-01', category: 'Screening', name: 'MNA-SF Short Form',
+    equation: '1+2+2+2+2+2', expected: '11 (at_risk)',
+    actual: `${mna.totalScore} (${mna.status})`,
+    passed: mna.totalScore === 11 && mna.status === 'at_risk', tolerance: 'Exact',
+  });
+
+  const glim = evaluateGlim({
+    ageYears: 60, bmi: 18.0, weightLossPct: 6, weightLossWindow: 'within_6m',
+    reducedMuscleMass: 'none', reducedIntakeOrAssimilation: true, inflammationBurden: false,
+  });
+  cases.push({
+    id: 'GLIM-01', category: 'Screening', name: 'GLIM Stage 2 Severe',
+    equation: 'BMI 18.0 (<18.5) + Reduced Intake', expected: 'stage_2_severe',
+    actual: glim.stage,
+    passed: glim.diagnosed && glim.stage === 'stage_2_severe', tolerance: 'Exact',
+  });
+
+  const refeed = assessRefeedingRisk({
+    weightKg: 60, bmi: 15.5, weightLossPct3to6m: 12,
+    minimalIntakeDays: 6, lowBaselineElectrolytes: false, alcoholOrMedRisk: false,
+  });
+  cases.push({
+    id: 'REF-01', category: 'Screening', name: 'NICE Refeeding High Risk',
+    equation: 'BMI <16 → 10 kcal/kg × 60 kg', expected: 'high (600 kcal/d)',
+    actual: `${refeed.riskLevel} (${refeed.day1to2KcalRange[0]} kcal/d)`,
+    passed: refeed.riskLevel === 'high' && refeed.day1to2KcalRange[0] === 600, tolerance: 'Exact',
+  });
+
+  const en = calculateEnteralRegimen({
+    formulaId: 'std_1_0', targetKcal: 1800, targetProteinG: 72,
+    targetFluidMl: 2100, mode: 'continuous', hoursPerDay: 24, bolusFeedsPerDay: 5,
+  });
+  cases.push({
+    id: 'EN-01', category: 'EN/PN', name: 'Enteral Water Flush & Protein',
+    equation: '1800 mL std 1.0 → 72g P, 1512 mL H2O, 588 mL flush',
+    expected: '72 g / 588 mL',
+    actual: `${en.deliveredProteinG} g / ${en.recommendedWaterFlushMl} mL`,
+    passed: en.deliveredProteinG === 72 && en.recommendedWaterFlushMl === 588, tolerance: 'Exact',
+  });
+
+  const pn = calculateParenteralNutrition({
+    weightKg: 70, totalVolumeL: 2, dextroseG: 200,
+    aminoAcidG: 100, lipidG: 50, infusionHours: 24,
+  });
+  cases.push({
+    id: 'PN-01', category: 'EN/PN', name: 'TPN Total kcal, GIR & Central Route',
+    equation: '200×3.4 + 100×4 + 50×10 = 1580; GIR=1.98; Osm=1038',
+    expected: '1580 kcal / 1.98 / central',
+    actual: `${pn.totalKcal} kcal / ${pn.girMgKgMin} / ${pn.accessRoute}`,
+    passed: pn.totalKcal === 1580 && approx(pn.girMgKgMin, 1.98, 0.02) && pn.accessRoute === 'central',
+    tolerance: '±0.02 GIR',
+  });
+
+  // 8. Phase 2 — Diabetes/Insulin, Liver, Lipids, Iron & Dialysis
+  const ins = calculateInsulinPlan({
+    weightKg: 70, tddOverride: 50, insulinType: 'rapid',
+    mealCarbsG: 60, currentBgMgDl: 220, targetBgMgDl: 120,
+  });
+  cases.push({
+    id: 'INS-01', category: 'Diabetes', name: 'ICR / ISF / Bolus Calculation',
+    equation: 'TDD=50 → ICR=10, ISF=36, meal=6U, corr=2.8U',
+    expected: '10 / 36 / 8.8 U',
+    actual: `${ins.icr} / ${ins.isf} / ${ins.totalSuggestedBolus} U`,
+    passed: ins.icr === 10 && ins.isf === 36 && approx(ins.totalSuggestedBolus, 8.8, 0.1), tolerance: '±0.1 U',
+  });
+
+  const gl = calculateGlycemicLoad(70, 30);
+  cases.push({
+    id: 'GL-01', category: 'Diabetes', name: 'Glycemic Load Classification',
+    equation: '(70 × 30) / 100', expected: '21 (high)',
+    actual: `${gl.gl} (${gl.level})`,
+    passed: gl.gl === 21 && gl.level === 'high', tolerance: 'Exact',
+  });
+
+  const tir = analyzeBloodGlucoseReadings('60, 100, 150, 200');
+  cases.push({
+    id: 'TIR-01', category: 'Diabetes', name: 'TIR, TBR, TAR & GMI',
+    equation: 'mean=127.5 → TIR=50%, GMI=6.36%',
+    expected: '50% / 6.36%',
+    actual: `${tir?.tirPct}% / ${tir?.gmiPct}%`,
+    passed: Boolean(tir && tir.tirPct === 50 && approx(tir.gmiPct, 6.36, 0.05)), tolerance: '±0.05%',
+  });
+
+  const fib4 = calculateFib4(50, 40, 25, 200);
+  cases.push({
+    id: 'FIB4-01', category: 'Liver', name: 'FIB-4 Fibrosis Index',
+    equation: '(50 × 40) / (200 × √25)', expected: '2.00 (indeterminate)',
+    actual: `${fib4.score} (${fib4.risk})`,
+    passed: approx(fib4.score, 2.0, 0.01) && fib4.risk === 'indeterminate', tolerance: '±0.01',
+  });
+
+  const cp = calculateChildPugh({ bilirubinMgDl: 2.5, albuminGDl: 3.0, inr: 1.8, ascites: 'mild', encephalopathy: 'none' });
+  cases.push({
+    id: 'CP-01', category: 'Liver', name: 'Child-Pugh Class B',
+    equation: '2+2+2+2+1', expected: '9 (B)',
+    actual: `${cp.score} (${cp.childClass})`,
+    passed: cp.score === 9 && cp.childClass === 'B', tolerance: 'Exact',
+  });
+
+  const meld = calculateMeld(1.0, 1.0, 1.0, 138, false);
+  cases.push({
+    id: 'MELD-01', category: 'Liver', name: 'MELD Baseline Floor',
+    equation: 'bili=1, INR=1, Cr=1 → 6.43', expected: '6',
+    actual: `${meld.meld}`,
+    passed: meld.meld === 6, tolerance: 'Exact',
+  });
+
+  const samp = calculateSampsonLdl(200, 50, 450);
+  cases.push({
+    id: 'LIP-01', category: 'Lipids', name: 'Sampson-NIH LDL When TG≥400',
+    equation: 'Friedewald=null, Sampson valid >0', expected: 'Friedewald=null, Sampson>0',
+    actual: `F=${samp.friedewaldLdl}, S=${samp.sampsonLdl}`,
+    passed: samp.friedewaldLdl === null && samp.sampsonLdl > 50 && samp.sampsonLdl < 150, tolerance: 'Range',
+  });
+
+  const iron = calculateGanzoniIronDeficit(60, 8, 13);
+  cases.push({
+    id: 'GAN-01', category: 'Hematology', name: 'Ganzoni Iron Deficit',
+    equation: '60 × (13−8) × 2.4 + 500', expected: '1220 mg',
+    actual: `${iron.ironDeficitMg} mg`,
+    passed: iron.ironDeficitMg === 1220, tolerance: 'Exact',
+  });
+
+  const dial = calculateDialysisTargets({ modality: 'hd', weightKg: 70, urineOutputMl: 500, urineUreaNitrogenG24h: 10 });
+  cases.push({
+    id: 'DIAL-01', category: 'Renal', name: 'HD Targets & nPNA',
+    equation: 'fluid=500+750, nPNA=6.25×(10+2.17)/70',
+    expected: '1250 mL / 1.09 g/kg',
+    actual: `${dial.fluidCapMl} mL / ${dial.nPnaGPerKg} g/kg`,
+    passed: dial.fluidCapMl === 1250 && approx(dial.nPnaGPerKg, 1.09, 0.02), tolerance: '±0.02',
+  });
+
+  // 9. Phase 3 — Special Cases, Hall Dynamic Model & Clinical Food Flags
+  const amp = calculateAmputationAdjustedWeight(84, 170, {
+    hand: 0, forearmHand: 0, upperArm: 0, entireArm: 0, foot: 0, belowKnee: 0, entireLeg: 1,
+  });
+  cases.push({
+    id: 'AMP-01', category: 'Special Cases', name: 'Osterkamp Amputation Weight',
+    equation: '84 / (1 − 0.16)', expected: '100.0 kg',
+    actual: `${amp.adjustedWeightKg} kg`,
+    passed: amp.adjustedWeightKg === 100.0, tolerance: 'Exact',
+  });
+
+  const dry = calculateDryWeight(80, 'moderate', 'severe');
+  cases.push({
+    id: 'DRY-01', category: 'Special Cases', name: 'Ascites/Edema Dry Weight',
+    equation: '80 − (6.0 + 10.0)', expected: '64.0 kg',
+    actual: `${dry.dryWeightKg} kg`,
+    passed: dry.dryWeightKg === 64.0, tolerance: 'Exact',
+  });
+
+  const preg = calculatePregnancyGainTarget(22, 20, false);
+  cases.push({
+    id: 'PREG-01', category: 'Special Cases', name: 'IOM Pregnancy Gain (Normal BMI)',
+    equation: 'Total 11.5–16.0 kg, T2 +340 kcal', expected: '11.5–16 / +340 kcal',
+    actual: `${preg.totalRangeKg[0]}–${preg.totalRangeKg[1]} / +${preg.extraKcalPerDay} kcal`,
+    passed: preg.totalRangeKg[0] === 11.5 && preg.totalRangeKg[1] === 16.0 && preg.extraKcalPerDay === 340,
+    tolerance: 'Exact',
+  });
+
+  const chum = estimateHeightChumlea('male', 70, 50);
+  cases.push({
+    id: 'CHUM-01', category: 'Special Cases', name: 'Chumlea Knee-Height (Male 70y)',
+    equation: '64.19 − 0.04×70 + 2.02×50', expected: '162.4 cm',
+    actual: `${chum.heightCm} cm`,
+    passed: approx(chum.heightCm, 162.4, 0.1), tolerance: '±0.1 cm',
+  });
+
+  const burn = calculateBurnsTargets(70, 30);
+  cases.push({
+    id: 'BURN-01', category: 'Special Cases', name: 'Parkland & Curreri Burns',
+    equation: '4×70×30 = 8400 mL; 25×70 + 40×30 = 2950 kcal', expected: '8400 mL / 2950 kcal',
+    actual: `${burn.parklandTotalMl} mL / ${burn.curreriKcal} kcal`,
+    passed: burn.parklandTotalMl === 8400 && burn.curreriKcal === 2950, tolerance: 'Exact',
+  });
+
+  const nb = calculateNitrogenBalance(100, 10, 4);
+  cases.push({
+    id: 'NB-01', category: 'Special Cases', name: 'Nitrogen Balance',
+    equation: '100/6.25 − (10 + 4)', expected: '2.00 g (equilibrium)',
+    actual: `${nb.balance} g (${nb.status})`,
+    passed: nb.balance === 2 && nb.status === 'equilibrium', tolerance: 'Exact',
+  });
+
+  const hall = simulateWeightTrajectory(90, -500, 52);
+  const w52 = hall[hall.length - 1];
+  cases.push({
+    id: 'HALL-01', category: 'Modeling', name: 'Hall Dynamic vs Linear 3500',
+    equation: 'Metabolic adaptation yields smaller loss than linear',
+    expected: 'dynamic > linear & dynamic < 90',
+    actual: `dyn=${w52.dynamicKg} kg, lin=${w52.naiveLinearKg} kg`,
+    passed: w52.dynamicKg < 90 && w52.dynamicKg > w52.naiveLinearKg, tolerance: 'Directional',
+  });
+
+  const spin = CLINICAL_FOOD_FLAGS.find((f) => f.id === 'spinach');
+  cases.push({
+    id: 'FOOD-01', category: 'Food Flags', name: 'PRAL/FODMAP/Oxalate/Purine Table',
+    equation: '≥30 foods, spinach alkalizing & high oxalate',
+    expected: '≥30, PRAL<0, Ox=high',
+    actual: `${CLINICAL_FOOD_FLAGS.length}, PRAL=${spin?.pralMEq100g}, Ox=${spin?.oxalate}`,
+    passed: CLINICAL_FOOD_FLAGS.length >= 30 && Boolean(spin && spin.pralMEq100g < 0 && spin.oxalate === 'high'),
+    tolerance: 'Exact',
+  });
+
+  // 10. Phase 4 — Sports Nutrition, Skinfolds & Pediatrics
+  const ea = calculateEnergyAvailability(2000, 600, 50);
+  cases.push({
+    id: 'EA-01', category: 'Sports', name: 'RED-S Energy Availability',
+    equation: '(2000 − 600) / 50', expected: '28.0 (low_reds)',
+    actual: `${ea.eaKcalPerKgFfm} (${ea.status})`,
+    passed: ea.eaKcalPerKgFfm === 28 && ea.status === 'low_reds', tolerance: 'Exact',
+  });
+
+  const sw = calculateSweatRate({
+    preWeightKg: 72, postWeightKg: 70.5, fluidConsumedL: 0.5,
+    urineOutputL: 0, durationHr: 2, sodiumConcMgPerL: 1000,
+  });
+  cases.push({
+    id: 'SW-01', category: 'Sports', name: 'Sweat Rate & 150% Rehydration',
+    equation: 'loss=2L, rate=1 L/hr, 150%=3L, Na=2000mg',
+    expected: '1.0 / 3.0 / 2000',
+    actual: `${sw.sweatRateLPerHr} / ${sw.rehydration150L} / ${sw.sodiumLossMg}`,
+    passed: sw.sweatRateLPerHr === 1 && sw.rehydration150L === 3 && sw.sodiumLossMg === 2000, tolerance: 'Exact',
+  });
+
+  const jp = calculateJacksonPollock3Site({
+    gender: 'male', ageYears: 30, weightKg: 80, site1Mm: 12, site2Mm: 18, site3Mm: 15,
+  });
+  cases.push({
+    id: 'JP3-01', category: 'Sports', name: 'Jackson-Pollock 3-Site %BF',
+    equation: 'Male 30y, sum=45mm → Siri %BF', expected: '10–18% & FM+LBM=80',
+    actual: `${jp.bodyFatPct}% (${jp.fatMassKg}+${jp.leanMassKg})`,
+    passed: jp.bodyFatPct >= 10 && jp.bodyFatPct <= 18 && approx(jp.fatMassKg + jp.leanMassKg, 80, 0.2), tolerance: '±0.2 kg',
+  });
+
+  const cu = calculateCatchUpGrowth({
+    actualWeightKg: 10, idealWeightForHeightAgeKg: 12,
+    driKcalForHeightAge: 90, driProteinForHeightAgeGKg: 1.2,
+  });
+  cases.push({
+    id: 'CU-01', category: 'Pediatrics', name: 'Catch-Up Growth kcal',
+    equation: '(90 × 12) / 10', expected: '108 kcal/kg (1080)',
+    actual: `${cu.kcalPerKg} kcal/kg (${cu.totalKcal})`,
+    passed: cu.kcalPerKg === 108 && cu.totalKcal === 1080, tolerance: 'Exact',
+  });
+
+  cases.push({
+    id: 'MUAC-01', category: 'Pediatrics', name: 'WHO MUAC Classification',
+    equation: '11.0=SAM, 12.0=MAM, 13.5=normal', expected: 'sam / mam / normal',
+    actual: `${evaluatePediatricMuac(11.0).status} / ${evaluatePediatricMuac(12.0).status} / ${evaluatePediatricMuac(13.5).status}`,
+    passed:
+      evaluatePediatricMuac(11.0).status === 'sam' &&
+      evaluatePediatricMuac(12.0).status === 'mam' &&
+      evaluatePediatricMuac(13.5).status === 'normal',
+    tolerance: 'Exact',
+  });
+
+  const pfl = calculatePediatricFluid(15, 5);
+  cases.push({
+    id: 'PFL-01', category: 'Pediatrics', name: 'Holliday-Segar + 5% Dehydration',
+    equation: '1250 maint + 750 deficit = 2000 mL', expected: '2000 mL',
+    actual: `${pfl.total24hMl} mL`,
+    passed: pfl.maintenanceMl === 1250 && pfl.deficitMl === 750 && pfl.total24hMl === 2000, tolerance: 'Exact',
+  });
+
+  const inf = calculateInfantFormula({
+    weightKg: 5, targetKcalPerKg: 100, concentrationKcalPerOz: 20, feedsPerDay: 8,
+  });
+  cases.push({
+    id: 'INF-01', category: 'Pediatrics', name: 'Infant Formula Volume',
+    equation: '500 kcal / 0.676 kcal/mL ≈ 739 mL/d', expected: '739 mL (adequate)',
+    actual: `${inf.totalVolumeMl} mL (${inf.fluidAdequate})`,
+    passed: approx(inf.totalVolumeMl, 739, 5) && inf.fluidAdequate, tolerance: '±5 mL',
+  });
+
+  // 11. Phase 5 — Cardio, MEDAS-14, Bariatrics, Oncology, Fasting & Grocery
+  const cardio = calculateCardioMetabolic({
+    gender: 'male', waistCm: 100, bmi: 30, tgMgDl: 177.14, hdlMgDl: 38.67,
+    astUL: 20, altUL: 40, hasDiabetes: true,
+  });
+  cases.push({
+    id: 'CM-01', category: 'Cardio', name: 'LAP, HSI & De Ritis Indices',
+    equation: 'LAP=(100−65)×2=70; HSI=8×2+30+2=48; DeRitis=0.5',
+    expected: '70 / 48 / 0.5',
+    actual: `${cardio.lap} / ${cardio.hsi} / ${cardio.deRitis}`,
+    passed: approx(cardio.lap, 70, 0.5) && approx(cardio.hsi, 48, 0.5) && approx(cardio.deRitis, 0.5, 0.01),
+    tolerance: '±0.5',
+  });
+
+  const medAns: Record<string, boolean> = {};
+  MEDAS_QUESTIONS.slice(0, 10).forEach((q) => { medAns[q.id] = true; });
+  const medas = scoreMedas(medAns);
+  cases.push({
+    id: 'MED-01', category: 'Cardio', name: 'MEDAS-14 High Adherence',
+    equation: '10/14 positive items', expected: '10 (high)',
+    actual: `${medas.score} (${medas.level})`,
+    passed: medas.score === 10 && medas.level === 'high', tolerance: 'Exact',
+  });
+
+  const bar = calculateBariatricOutcomes(120, 84, 60);
+  cases.push({
+    id: 'BAR-01', category: 'Bariatrics', name: '%TWL & %EWL Outcomes',
+    equation: '36/120=30% TWL; 36/60=60% EWL', expected: '30% / 60%',
+    actual: `${bar.twlPct}% / ${bar.ewlPct}%`,
+    passed: bar.twlPct === 30 && bar.ewlPct === 60 && bar.success, tolerance: 'Exact',
+  });
+
+  const pg = calculatePgSgaShort({ weightLossScore: 3, intakeScore: 2, symptomCount: 3, activityScore: 2, weightKg: 70 });
+  cases.push({
+    id: 'ONC-01', category: 'Oncology', name: 'PG-SGA Critical Triage',
+    equation: '3+2+3+2=10 → critical; 25–30 kcal/kg', expected: '10 (critical) / 1750–2100',
+    actual: `${pg.total} (${pg.triage}) / ${pg.kcalTarget[0]}–${pg.kcalTarget[1]}`,
+    passed: pg.total === 10 && pg.triage === 'critical' && pg.kcalTarget[0] === 1750, tolerance: 'Exact',
+  });
+
+  const fast = splitFastingDay({ mode: 'ramadan', targetKcal: 2000, targetProteinG: 100, targetFluidMl: 2400 });
+  const fastSum = fast.meals.reduce((s, m) => s + m.kcal, 0);
+  cases.push({
+    id: 'FAST-01', category: 'Practice', name: 'Ramadan Calorie Reconciliation',
+    equation: '10% + 40% + 20% + 30% = 2000 kcal', expected: '2000 kcal',
+    actual: `${fastSum} kcal`,
+    passed: fastSum === 2000, tolerance: 'Exact',
+  });
+
+  const groc = buildWeeklyGroceryList(1800, 7);
+  cases.push({
+    id: 'GROC-01', category: 'Practice', name: 'Weekly Grocery Generator',
+    equation: 'Categorized departments ≥10 items', expected: '≥10 items',
+    actual: `${groc.length} items`,
+    passed: groc.length >= 10, tolerance: 'Exact',
+  });
+
+  // 12. Phases A–E Extended Modules (WHO Curves, Recall/FFQ, Meal Safety, CSV Safety)
+  const whoNorm = evaluateWhoPoint('bmi', 'male', 5, 15.2);
+  const whoSeries = buildWhoOverlaySeries('bmi', 'male', [{ ageYears: 5, value: 15.2 }]);
+  cases.push({
+    id: 'WHO-01', category: 'Pediatrics', name: 'WHO BMI-for-Age P50 Curve',
+    equation: 'Boy age 5y, BMI 15.2 ≈ Z=0 (normal)', expected: 'Z≈0 & overlay≥10',
+    actual: `Z=${whoNorm.approxZ} / pts=${whoSeries.length}`,
+    passed: approx(whoNorm.approxZ, 0, 0.1) && whoSeries.length >= 10, tolerance: '±0.1 SD',
+  });
+
+  const recTotals = sumRecallItems([
+    { uid: '1', mealSlot: 'breakfast', foodCode: 'F1', nameAr: 'بيض', nameEn: 'Egg', quantityG: 100, calories: 155, protein: 13, carbs: 1.1, fat: 11, fiber: 0, sodium: 124, potassium: 126, calcium: 50, iron: 1.2 },
+    { uid: '2', mealSlot: 'lunch', foodCode: 'F2', nameAr: 'دجاج', nameEn: 'Chicken', quantityG: 200, calories: 330, protein: 62, carbs: 0, fat: 7.2, fiber: 0, sodium: 148, potassium: 512, calcium: 30, iron: 2.0 },
+  ]);
+  const recGaps = calculateRecallGaps(recTotals, { calories: 1800, proteinG: 75, carbsG: 200, fatG: 60, fiberG: 28, sodiumMg: 2300, potassiumMg: 3400, calciumMg: 1000, ironMg: 14 });
+  cases.push({
+    id: 'REC-01', category: 'DietaryRecall', name: '24h Recall Sum & Protein Gap',
+    equation: '155+330=485 kcal; 13+62=75g (100%)', expected: '485 kcal / 100% P',
+    actual: `${recTotals.calories} kcal / ${recGaps.find((g) => g.key === 'proteinG')?.pctOfTarget}% P`,
+    passed: recTotals.calories === 485 && recGaps.find((g) => g.key === 'proteinG')?.pctOfTarget === 100, tolerance: 'Exact',
+  });
+
+  const ffqHigh = evaluateFfq({
+    vegetables: 'multi_daily', fruits: 'daily', legumes: 'daily', whole_grains: 'daily',
+    fish: 'weekly_3_5', olive_nuts: 'daily', dairy: 'daily',
+    red_processed_meat: 'never', sugary_drinks: 'never', ultra_processed: 'never',
+  });
+  cases.push({
+    id: 'FFQ-01', category: 'DietaryRecall', name: 'FFQ Diet Quality Scoring',
+    equation: 'High protective + zero ultra-processed', expected: '≥72% (emerald)',
+    actual: `${ffqHigh.score}% (${ffqHigh.tone})`,
+    passed: ffqHigh.score >= 72 && ffqHigh.tone === 'emerald', tolerance: 'Exact',
+  });
+
+  const safetyWarn = checkFoodSafety(
+    { nameAr: 'سبانخ مطبوخة', nameEn: 'Cooked Spinach', allergens: [], sodium: 70, potassium: 466 },
+    { allergiesText: 'peanut', diseasesText: 'CKD, renal stones', medicationNames: ['Warfarin 5mg'] },
+  );
+  cases.push({
+    id: 'SAFE-01', category: 'MealSafety', name: 'Multi-Rule Drug/CKD/Oxalate Scan',
+    equation: 'Spinach + Warfarin + CKD + Stones', expected: '≥3 warnings',
+    actual: `${safetyWarn.length} warnings`,
+    passed: safetyWarn.length >= 3, tolerance: 'Exact',
+  });
+
+  const safeCell = sanitizeCsvCell('=CMD("calc")');
+  const parsedCsv = parseCsvRows('name,val\n"Test, Item",42.5\n');
+  cases.push({
+    id: 'CSV-01', category: 'ImportExport', name: 'CSV Parsing & Formula Sanitization',
+    equation: 'Leading = neutralized with quote; quoted comma parsed', expected: `"'=CMD... & 1 row`,
+    actual: `${safeCell.slice(0, 3)} & rows=${parsedCsv.rows.length}`,
+    passed: (safeCell.startsWith("'") || safeCell.startsWith('"\'')) && parsedCsv.rows.length === 1 && parsedCsv.rows[0].name === 'Test, Item', tolerance: 'Exact',
   });
 
   return cases;

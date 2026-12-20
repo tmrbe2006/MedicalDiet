@@ -22,6 +22,14 @@ import {
   X,
   Printer,
   FileDown,
+  HeartPulse,
+  Stethoscope,
+  Sparkles,
+  Dumbbell,
+  ShieldPlus,
+  Utensils,
+  Share2,
+  CalendarDays,
 } from 'lucide-react';
 import { UI_LABELS, type Lang } from '../shared/i18n.ts';
 import { applySkinToDocument, CLINICAL_SKINS } from '../shared/skins.ts';
@@ -36,6 +44,11 @@ import { PatientsView } from './components/PatientsView.tsx';
 import { AnthropometryView } from './components/AnthropometryView.tsx';
 import { EnergyCalcView } from './components/EnergyCalcView.tsx';
 import { MacrosView } from './components/MacrosView.tsx';
+import { ClinicalCareView } from './components/ClinicalCareView.tsx';
+import { SpecialtyCalcsView } from './components/SpecialtyCalcsView.tsx';
+import { SpecialToolsView } from './components/SpecialToolsView.tsx';
+import { SportsPediatricsView } from './components/SportsPediatricsView.tsx';
+import { WellnessPracticeView } from './components/WellnessPracticeView.tsx';
 import { FoodDatabaseView } from './components/FoodDatabaseView.tsx';
 import { ExchangeSystemView } from './components/ExchangeSystemView.tsx';
 import { ProtocolsView } from './components/ProtocolsView.tsx';
@@ -45,6 +58,9 @@ import { LabsView } from './components/LabsView.tsx';
 import { MedicationsView } from './components/MedicationsView.tsx';
 import { ReportsView } from './components/ReportsView.tsx';
 import { AdminView } from './components/AdminView.tsx';
+import { DietaryRecallView } from './components/DietaryRecallView.tsx';
+import { PatientHandoutView } from './components/PatientHandoutView.tsx';
+import { ClinicOpsView } from './components/ClinicOpsView.tsx';
 
 function AppShell({
   lang,
@@ -100,7 +116,7 @@ function AppShell({
   // Ensure active screen stays accessible when permissions change
   useEffect(() => {
     if (!canView(activeNav)) {
-      const fallbackOrder: NavSection[] = ['dashboard', 'patients', 'anthropometry', 'energy', 'macros', 'foods', 'exchanges', 'protocols', 'mealPlans', 'followup', 'labs', 'medications', 'reports', 'admin'];
+      const fallbackOrder: NavSection[] = ['dashboard', 'patients', 'anthropometry', 'energy', 'macros', 'clinicalCare', 'specialtyCalcs', 'specialTools', 'sportsPediatrics', 'wellnessPractice', 'dietaryRecall', 'patientHandout', 'clinicOps', 'foods', 'exchanges', 'protocols', 'mealPlans', 'followup', 'labs', 'medications', 'reports', 'admin'];
       const allowed = fallbackOrder.find((s) => canView(s));
       if (allowed && allowed !== activeNav) setActiveNav(allowed);
     }
@@ -125,20 +141,28 @@ function AppShell({
         { id: 'anthropometry', icon: Ruler },
         { id: 'energy', icon: Flame },
         { id: 'macros', icon: PieChart },
+        { id: 'clinicalCare', icon: HeartPulse },
+        { id: 'specialtyCalcs', icon: Stethoscope },
+        { id: 'specialTools', icon: Sparkles },
+        { id: 'sportsPediatrics', icon: Dumbbell },
+        { id: 'wellnessPractice', icon: ShieldPlus },
       ],
     },
     {
       title: UI_LABELS.groups.nutrition,
       items: [
+        { id: 'dietaryRecall', icon: Utensils },
         { id: 'foods', icon: Database },
         { id: 'exchanges', icon: ArrowLeftRight },
         { id: 'protocols', icon: BookOpen },
         { id: 'mealPlans', icon: CalendarRange },
+        { id: 'patientHandout', icon: Share2 },
       ],
     },
     {
       title: UI_LABELS.groups.records,
       items: [
+        { id: 'clinicOps', icon: CalendarDays },
         { id: 'followup', icon: TrendingDown },
         { id: 'labs', icon: FlaskConical },
         { id: 'medications', icon: Pill },
@@ -424,6 +448,56 @@ function AppShell({
               lang={lang}
               selectedPatient={selectedPatient}
               initialKcal={sharedTargetKcal}
+            />
+          )}
+          {activeNav === 'clinicalCare' && (
+            <ClinicalCareView
+              lang={lang}
+              selectedPatient={selectedPatient}
+              initialKcal={sharedTargetKcal}
+            />
+          )}
+          {activeNav === 'specialtyCalcs' && (
+            <SpecialtyCalcsView lang={lang} selectedPatient={selectedPatient} />
+          )}
+          {activeNav === 'specialTools' && (
+            <SpecialToolsView
+              lang={lang}
+              selectedPatient={selectedPatient}
+              initialKcal={sharedTargetKcal}
+            />
+          )}
+          {activeNav === 'sportsPediatrics' && (
+            <SportsPediatricsView lang={lang} selectedPatient={selectedPatient} />
+          )}
+          {activeNav === 'wellnessPractice' && (
+            <WellnessPracticeView
+              lang={lang}
+              selectedPatient={selectedPatient}
+              initialKcal={sharedTargetKcal}
+            />
+          )}
+          {activeNav === 'dietaryRecall' && (
+            <DietaryRecallView
+              lang={lang}
+              selectedPatient={selectedPatient}
+              initialKcal={sharedTargetKcal}
+            />
+          )}
+          {activeNav === 'patientHandout' && (
+            <PatientHandoutView
+              lang={lang}
+              user={user}
+              selectedPatient={selectedPatient}
+              initialKcal={sharedTargetKcal}
+            />
+          )}
+          {activeNav === 'clinicOps' && (
+            <ClinicOpsView
+              lang={lang}
+              user={user}
+              patients={patients}
+              selectedPatient={selectedPatient}
             />
           )}
           {activeNav === 'foods' && <FoodDatabaseView lang={lang} />}

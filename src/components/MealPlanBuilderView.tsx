@@ -3,6 +3,7 @@ import { GripVertical, Plus, Trash2, Save, Copy, Wand2, AlertTriangle, Search } 
 import type { Lang } from '../../shared/i18n.ts';
 import type { PatientRecord, FoodItemDto } from '../types.ts';
 import type { AssistantResponse } from '../../shared/mealAssistant.ts';
+import { checkFoodSafety } from '../../shared/mealSafety.ts';
 import { apiFetch } from '../api.ts';
 
 interface BuilderItem {
@@ -123,6 +124,7 @@ export const MealPlanBuilderView: React.FC<MealPlanBuilderViewProps> = ({
   const [allergens, setAllergens] = useState('');
   const [assistantNote, setAssistantNote] = useState<AssistantResponse | null>(null);
   const [ackHighRisk, setAckHighRisk] = useState(false);
+  const [patientMedNames, setPatientMedNames] = useState<string[]>([]);
 
   const loadPlans = () => {
     apiFetch<SavedPlanDto[]>('/api/meal-plans').then(setSavedPlans);
@@ -145,6 +147,11 @@ export const MealPlanBuilderView: React.FC<MealPlanBuilderViewProps> = ({
           : `Meal Plan — ${selectedPatient.full_name}`,
       );
       setAllergens(selectedPatient.food_allergies || '');
+      apiFetch<{ medications: Array<{ product_name: string }> }>(`/api/medications/${selectedPatient.id}`)
+        .then((res) => setPatientMedNames((res.medications || []).map((m) => String(m.product_name || ''))))
+        .catch(() => setPatientMedNames([]));
+    } else {
+      setPatientMedNames([]);
     }
   }, [selectedPatient, lang]);
 
@@ -359,6 +366,36 @@ export const MealPlanBuilderView: React.FC<MealPlanBuilderViewProps> = ({
 
   const pct = targetKcal > 0 ? Math.min(130, Math.round((dailyTotals.calories / targetKcal) * 100)) : 0;
 
+  const getItemSafety = (foodCode: string, nameAr: string, nameEn: string) => {
+    const ref = foods.find((f) => f.code === foodCode);
+    return checkFoodSafety(
+      {
+        code: foodCode,
+        nameAr,
+        nameEn,
+        allergens: ref?.allergens,
+        sodium: ref?.sodium,
+        potassium: ref?.potassium,
+        sugar: ref?.sugar,
+      },
+      {
+        allergiesText: allergens || selectedPatient?.food_allergies || '',
+        diseasesText: selectedPatient?.current_diseases || '',
+        medicationNames: patientMedNames,
+      },
+    );
+  };
+
+  const planSafetyAlerts = meals.flatMap((m) =>
+    m.items.flatMap((it) =>
+      getItemSafety(it.foodCode, it.nameAr, it.nameEn).map((w) => ({
+        ...w,
+        mealName: m.name,
+        foodName: lang === 'ar' ? it.nameAr : it.nameEn,
+      })),
+    ),
+  );
+
   return (
     <div className="space-y-5">
       {/* Top Designer Toolbar */}
@@ -479,6 +516,22 @@ export const MealPlanBuilderView: React.FC<MealPlanBuilderViewProps> = ({
             />
           </div>
         </div>
+
+        {planSafetyAlerts.length > 0 && (
+          <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-900 text-xs space-y-1">
+            <div className="font-bold text-rose-800 dark:text-rose-300 flex items-center gap-1.5">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              {lang === 'ar'
+                ? `تحذيرات سلامة غذائية/دوائية في الخطة (${planSafetyAlerts.length})`
+                : `Food Safety & Interaction Warnings (${planSafetyAlerts.length})`}
+            </div>
+            {planSafetyAlerts.slice(0, 6).map((al, i) => (
+              <div key={i} className={al.severity === 'critical' ? 'text-rose-700 dark:text-rose-300 font-semibold' : 'text-amber-800 dark:text-amber-300'}>
+                • [{al.mealName}] {al.foodName}: {lang === 'ar' ? al.messageAr : al.messageEn}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Main Drag & Drop Builder Grid */}
@@ -570,9 +623,23 @@ export const MealPlanBuilderView: React.FC<MealPlanBuilderViewProps> = ({
                       </tr>
                     </thead>
                     <tbody>
-                      {m.items.map((it) => (
+                      {m.items.map((it) => {
+                        const rowAlerts = getItemSafety(it.foodCode, it.nameAr, it.nameEn);
+                        return (
                         <tr key={it.uid} className="border-b skin-border last:border-b-0">
-                          <td className="py-1.5 font-medium skin-text">{lang === 'ar' ? it.nameAr : it.nameEn}</td>
+                          <td className="py-1.5 font-medium skin-text">
+                            <div>{lang === 'ar' ? it.nameAr : it.nameEn}</div>
+                            {rowAlerts.length > 0 && (
+                              <div className="flex flex-wrap gap-1 mt-0.5">
+                                {rowAlerts.map((ra, ri) => (
+                                  <span key={ri} className={`inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded border ${ra.severity === 'critical' ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800' : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'}`}>
+                                    <AlertTriangle className="w-2.5 h-2.5" />
+                                    {lang === 'ar' ? ra.messageAr : ra.messageEn}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </td>
                           <td className="py-1.5 text-end">
                             <input
                               type="number"
@@ -589,7 +656,8 @@ export const MealPlanBuilderView: React.FC<MealPlanBuilderViewProps> = ({
                             <button type="button" onClick={() => removeItem(m.id, it.uid)} className="p-1 text-red-600 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 )}
