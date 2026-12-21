@@ -31,9 +31,19 @@ import {
   startBackupScheduler,
 } from './server/backupScheduler.ts';
 import { runAllScientificTests } from './tests/scientific.test.ts';
+import {
+  ensureLicenseSchema,
+  getLicenseStatus,
+  checkCanAddPatient,
+  activateLicenseKey,
+  clearActivatedLicense,
+  isTrialBuildEnv,
+  TRIAL_MAX_PATIENTS,
+} from './server/license.ts';
 
 // Run SQLite schema migrations & seed reference datasets on boot
 runMigrationsAndSeed();
+ensureLicenseSchema();
 
 const app = express();
 app.disable('x-powered-by');
@@ -172,8 +182,10 @@ app.post('/api/auth/setup', (req, res) => {
     db.prepare(`INSERT INTO tenants (id, name, country, license_key) VALUES (?, ?, ?, ?)`).run(
       tenantId, parsed.data.clinicName, parsed.data.country, `MDCP-${tenantId.toUpperCase()}`,
     );
-    db.prepare(`INSERT INTO subscriptions (id, tenant_id, plan_tier, max_patients, max_users, max_reports, max_meal_plans, storage_mb, expires_at) VALUES (?, ?, 'professional', 500, 10, 1000, 1000, 5000, ?)`).run(
-      `sub_${tenantId}`, tenantId, expires,
+    const initTier = isTrialBuildEnv() ? 'trial' : 'professional';
+    const initMaxPatients = isTrialBuildEnv() ? TRIAL_MAX_PATIENTS : 500;
+    db.prepare(`INSERT INTO subscriptions (id, tenant_id, plan_tier, max_patients, max_users, max_reports, max_meal_plans, storage_mb, expires_at) VALUES (?, ?, ?, ?, 10, 1000, 1000, 5000, ?)`).run(
+      `sub_${tenantId}`, tenantId, initTier, initMaxPatients, expires,
     );
     db.prepare(`INSERT INTO app_settings (tenant_id, default_lang, default_theme, default_skin, clinic_header, nutritionist_title) VALUES (?, 'ar', 'light', 'slate-teal', ?, ?)`).run(
       tenantId, parsed.data.clinicName, parsed.data.qualifications || 'Clinical Nutrition Specialist',
@@ -227,8 +239,9 @@ app.post('/api/auth/register-tenant', (req, res) => {
   db.prepare(`INSERT INTO tenants (id, name, country, license_key) VALUES (?, ?, ?, ?)`).run(
     tenantId, parsed.data.clinicName, parsed.data.country, `TRIAL-${tenantId.toUpperCase()}`,
   );
-  db.prepare(`INSERT INTO subscriptions (id, tenant_id, plan_tier, max_patients, max_users, max_reports, max_meal_plans, storage_mb, expires_at) VALUES (?, ?, 'trial', 25, 2, 50, 50, 250, ?)`).run(
-    `sub_${tenantId}`, tenantId, expires,
+  const regMaxPatients = isTrialBuildEnv() ? TRIAL_MAX_PATIENTS : 25;
+  db.prepare(`INSERT INTO subscriptions (id, tenant_id, plan_tier, max_patients, max_users, max_reports, max_meal_plans, storage_mb, expires_at) VALUES (?, ?, 'trial', ?, 2, 50, 50, 250, ?)`).run(
+    `sub_${tenantId}`, tenantId, regMaxPatients, expires,
   );
   db.prepare(`INSERT INTO app_settings (tenant_id, default_lang, default_theme, default_skin, clinic_header, nutritionist_title) VALUES (?, 'ar', 'light', 'medical-blue', ?, ?)`).run(
     tenantId, parsed.data.clinicName, parsed.data.qualifications || 'Clinical Nutrition Specialist',
@@ -571,12 +584,12 @@ app.get('/api/patients/:id', requireAuth, requirePermission('patients', 'view'),
 
 app.post('/api/patients', requireAuth, requirePermission('patients', 'create'), (req, res) => {
   const tid = req.user!.tenantId;
-  const sub = db.prepare(`SELECT max_patients FROM subscriptions WHERE tenant_id = ?`).get(tid) as { max_patients: number } | undefined;
-  const count = (db.prepare(`SELECT COUNT(*) as c FROM patients WHERE tenant_id = ?`).get(tid) as { c: number }).c;
-  if (sub && count >= sub.max_patients) {
-    res.status(403).json({ error: `Subscription limit reached (${sub.max_patients} patients). Upgrade plan to add more.` });
+  const gate = checkCanAddPatient(tid);
+  if (!gate.allowed) {
+    res.status(403).json({ error: gate.error, code: 'PATIENT_LIMIT_REACHED', license: gate.status });
     return;
   }
+  const count = (db.prepare(`SELECT COUNT(*) as c FROM patients WHERE tenant_id = ?`).get(tid) as { c: number }).c;
   const parsed = patientSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Invalid patient data', details: parsed.error.flatten() });
@@ -1111,6 +1124,13 @@ app.get('/api/admin/subscription', requireAuth, (req, res) => {
 
 app.put('/api/admin/subscription', requireAuth, requirePermission('billing', 'edit'), (req, res) => {
   const tid = req.user!.tenantId;
+  if (getLicenseStatus(tid).isTrialMode) {
+    res.status(403).json({
+      error: 'لا يمكن تجاوز حد النسخة التجريبية (5 مرضى) بدون مفتاح تفعيل صالح. / Trial Edition requires a valid signed license key to upgrade.',
+      code: 'TRIAL_LOCKED',
+    });
+    return;
+  }
   const tier = String(req.body.planTier || 'professional');
   const TIER_MAP: Record<string, { mp: number; mu: number; mr: number; mpl: number; st: number }> = {
     trial: { mp: 25, mu: 2, mr: 50, mpl: 50, st: 250 },
@@ -1126,6 +1146,48 @@ app.put('/api/admin/subscription', requireAuth, requirePermission('billing', 'ed
   `).run(tier, spec.mp, spec.mu, spec.mr, spec.mpl, spec.st, tid);
   writeAuditLog(tid, req.user!.id, req.user!.fullName, 'UPGRADE', 'subscription', tid, `Plan=${tier}`);
   res.json({ ok: true, tier, limits: spec });
+});
+
+// ---------- Offline Ed25519 License & Trial Activation ----------
+app.get('/api/license/status', requireAuth, (req, res) => {
+  res.json(getLicenseStatus(req.user!.tenantId));
+});
+
+app.post('/api/license/activate', requireAuth, (req, res) => {
+  if (req.user!.roleId !== 'owner' && req.user!.roleId !== 'administrator') {
+    res.status(403).json({ error: 'Only clinic owner or administrator can activate a license key.' });
+    return;
+  }
+  const licenseKey = String(req.body?.licenseKey || '').trim();
+  if (!licenseKey) {
+    res.status(400).json({ error: 'يرجى لصق مفتاح التفعيل أولاً / License key is required' });
+    return;
+  }
+  const result = activateLicenseKey(req.user!.tenantId, licenseKey);
+  if (!result.ok) {
+    res.status(400).json({ error: result.error });
+    return;
+  }
+  writeAuditLog(
+    req.user!.tenantId,
+    req.user!.id,
+    req.user!.fullName,
+    'LICENSE_ACTIVATE',
+    'license',
+    result.payload.licenseId,
+    `edition=${result.payload.edition}, maxPatients=${result.payload.maxPatients ?? 'UNLIMITED'}`,
+  );
+  res.json({ ok: true, status: result.status, payload: result.payload });
+});
+
+app.post('/api/license/deactivate', requireAuth, (req, res) => {
+  if (req.user!.roleId !== 'owner' && req.user!.roleId !== 'administrator') {
+    res.status(403).json({ error: 'Only clinic owner or administrator can deactivate a license key.' });
+    return;
+  }
+  clearActivatedLicense();
+  writeAuditLog(req.user!.tenantId, req.user!.id, req.user!.fullName, 'LICENSE_CLEAR', 'license', null, 'Activated key cleared');
+  res.json({ ok: true, status: getLicenseStatus(req.user!.tenantId) });
 });
 
 app.put('/api/settings', requireAuth, (req, res) => {
@@ -3192,6 +3254,11 @@ app.get('/api/patients/:id/export', requireAuth, (req, res) => {
 
 app.post('/api/patients/import', requireAuth, (req, res) => {
   const tenantId = req.user!.tenantId;
+  const gate = checkCanAddPatient(tenantId);
+  if (!gate.allowed) {
+    res.status(403).json({ error: gate.error, code: 'PATIENT_LIMIT_REACHED', license: gate.status });
+    return;
+  }
   const bundle = req.body;
   if (!bundle || bundle.format !== 'mdcp-patient-bundle-v1' || !bundle.patient?.full_name) {
     res.status(400).json({ error: 'Invalid patient bundle format' });

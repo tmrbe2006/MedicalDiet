@@ -39,7 +39,14 @@ set "WIN_DIR=%APP_ROOT%\windows"
 if not exist "%WIN_DIR%\START.bat" set "WIN_DIR=%SCRIPT_DIR%"
 
 set "NODE_ENV=production"
-if not defined PORT set "PORT=3000"
+set "IS_TRIAL=0"
+if exist "%WIN_DIR%\.trial" (
+  set "IS_TRIAL=1"
+  set "APP_EDITION=trial"
+  if not defined PORT set "PORT=3001"
+) else (
+  if not defined PORT set "PORT=3000"
+)
 
 rem Optional user override file: windows\port.txt
 if exist "%WIN_DIR%\port.txt" (
@@ -145,9 +152,11 @@ if not defined NODE_BIN (
 )
 
 rem Use persistent AppData folder when installed, or local data folder in Portable mode
+set "APP_DATA_NAME=MedicalDietCalculatorPro"
+if "%IS_TRIAL%"=="1" set "APP_DATA_NAME=MedicalDietCalculatorPro_Trial"
 if exist "%WIN_DIR%\.installed" (
-  set "DATA_DIR=%LOCALAPPDATA%\MedicalDietCalculatorPro\data"
-  set "BACKUP_DIR=%LOCALAPPDATA%\MedicalDietCalculatorPro\backups"
+  set "DATA_DIR=%LOCALAPPDATA%\%APP_DATA_NAME%\data"
+  set "BACKUP_DIR=%LOCALAPPDATA%\%APP_DATA_NAME%\backups"
 ) else (
   set "DATA_DIR=%APP_ROOT%\data"
   set "BACKUP_DIR=%APP_ROOT%\backups"

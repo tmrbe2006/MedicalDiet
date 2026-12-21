@@ -72,6 +72,7 @@ import {
   ChevronRight,
   Pin,
   BookOpenCheck,
+  KeyRound,
 } from 'lucide-react';
 import { UI_LABELS, type Lang } from '../shared/i18n.ts';
 import { applySkinToDocument, CLINICAL_SKINS } from '../shared/skins.ts';
@@ -143,6 +144,7 @@ import { WorkoutFuelingView } from './components/WorkoutFuelingView.tsx';
 import { MedicalCertificatesView } from './components/MedicalCertificatesView.tsx';
 import { FeedbackSurveyView } from './components/FeedbackSurveyView.tsx';
 import { UserManualView } from './components/UserManualView.tsx';
+import { LicenseModal, type ClientLicenseStatus } from './components/LicenseModal.tsx';
 
 function AppShell({
   lang,
@@ -238,6 +240,17 @@ function AppShell({
   const [patients, setPatients] = useState<PatientRecord[]>([]);
   const [selectedPatientId, setSelectedPatientId] = useState<string>('');
   const [sharedTargetKcal, setSharedTargetKcal] = useState<number>(1850);
+  const [licenseStatus, setLicenseStatus] = useState<ClientLicenseStatus | null>(null);
+  const [licenseOpen, setLicenseOpen] = useState(false);
+
+  const loadLicense = useCallback(async () => {
+    try {
+      const st = await apiFetch<ClientLicenseStatus>('/api/license/status');
+      setLicenseStatus(st);
+    } catch {
+      // ignore if offline or unauthorized
+    }
+  }, []);
 
   const loadPatients = useCallback(async () => {
     try {
@@ -251,7 +264,8 @@ function AppShell({
     } catch {
       // ignore if unauthorized role
     }
-  }, []);
+    loadLicense();
+  }, [loadLicense]);
 
   useEffect(() => {
     loadPatients();
@@ -614,6 +628,25 @@ function AppShell({
             </select>
 
             {/* Global Print & Export PDF buttons (present on EVERY screen) */}
+            {(user.roleId === 'owner' || user.roleId === 'administrator') && (
+              <button
+                type="button"
+                onClick={() => setLicenseOpen(true)}
+                title={lang === 'ar' ? 'الترخيص وتفعيل النسخة الكاملة' : 'License & Activation'}
+                className={`inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-md border cursor-pointer whitespace-nowrap ${
+                  licenseStatus?.isTrialMode
+                    ? 'border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                    : 'skin-border skin-bg-surface skin-text hover:opacity-80'
+                }`}
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                {licenseStatus?.isTrialMode && (
+                  <span className="font-mono-num">
+                    {licenseStatus.patientCount}/{licenseStatus.maxPatients ?? 5}
+                  </span>
+                )}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => handleNavClick('userManual')}
@@ -707,6 +740,24 @@ function AppShell({
 
         {/* Active Module Viewport */}
         <main className="flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto">
+          {/* Trial Edition Banner (only visible when running in Trial Mode) */}
+          {licenseStatus?.isTrialMode && (
+            <div className="no-print mb-4 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="font-semibold text-amber-800 dark:text-amber-200">
+                {lang === 'ar'
+                  ? `النسخة التجريبية — تم تسجيل ${licenseStatus.patientCount} من ${licenseStatus.maxPatients ?? 5} مرضى مسموح بهم (المتابعة كاملة لجميع الحالات المسجلة)`
+                  : `Trial Edition — ${licenseStatus.patientCount} of ${licenseStatus.maxPatients ?? 5} patient records used (full follow-up enabled)`}
+              </div>
+              <button
+                type="button"
+                onClick={() => setLicenseOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg font-bold bg-amber-600 text-white hover:opacity-90 cursor-pointer"
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                <span>{lang === 'ar' ? 'تفعيل النسخة الكاملة' : 'Activate Full Edition'}</span>
+              </button>
+            </div>
+          )}
           {/* Printed Medical Center header on every screen except Report Designer (which renders its own styled header) */}
           {activeNav !== 'reports' && (
             <PrintClinicHeader lang={lang} user={user} screenTitle={UI_LABELS.nav[activeNav][lang]} />
@@ -954,6 +1005,17 @@ function AppShell({
         allowedScreens={navGroups.flatMap((g) => g.items.map((i) => i.id)).filter((id) => canView(id))}
         onNavigate={handleNavClick}
         onSelectPatient={setSelectedPatientId}
+      />
+
+      <LicenseModal
+        lang={lang}
+        open={licenseOpen}
+        status={licenseStatus}
+        onClose={() => setLicenseOpen(false)}
+        onUpdated={(next) => {
+          setLicenseStatus(next);
+          loadPatients();
+        }}
       />
     </div>
   );

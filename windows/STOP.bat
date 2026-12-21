@@ -3,7 +3,13 @@ title Medical Diet Calculator Professional - Stop Server
 setlocal enabledelayedexpansion
 for %%I in ("%~dp0..") do set "APP_ROOT=%%~fI"
 
-if not defined PORT set "PORT=3000"
+set "APP_DATA_NAME=MedicalDietCalculatorPro"
+if exist "%~dp0.trial" (
+  set "APP_DATA_NAME=MedicalDietCalculatorPro_Trial"
+  if not defined PORT set "PORT=3001"
+) else (
+  if not defined PORT set "PORT=3000"
+)
 if exist "%~dp0port.txt" (
   set /p PORT=<"%~dp0port.txt"
   set "PORT=!PORT: =!"
@@ -11,7 +17,7 @@ if exist "%~dp0port.txt" (
 )
 
 if exist "%~dp0.installed" (
-  set "DATA_DIR=%LOCALAPPDATA%\MedicalDietCalculatorPro\data"
+  set "DATA_DIR=%LOCALAPPDATA%\%APP_DATA_NAME%\data"
 ) else (
   set "DATA_DIR=%APP_ROOT%\data"
 )
