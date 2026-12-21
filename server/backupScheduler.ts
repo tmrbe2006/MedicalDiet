@@ -25,6 +25,9 @@ export interface BackupScheduleConfig {
 export function getDefaultBackupDir(): string {
   const dbParent = path.dirname(DB_FILE_PATH);
   const parentName = path.basename(dbParent).toLowerCase();
+  if (parentName === 'db') {
+    return path.resolve(dbParent, 'backups');
+  }
   if (parentName === 'data') {
     return path.resolve(dbParent, '..', 'backups');
   }

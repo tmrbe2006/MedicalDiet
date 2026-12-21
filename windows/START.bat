@@ -158,28 +158,21 @@ set "BACKUP_DIR=%APP_ROOT%\DB\backups"
 if not exist "%DATA_DIR%" mkdir "%DATA_DIR%" 2>nul
 if not exist "%BACKUP_DIR%" mkdir "%BACKUP_DIR%" 2>nul
 
-rem Verify write permission inside \DB
-echo ok> "%DATA_DIR%\.write_test" 2>nul
-if errorlevel 1 (
-  echo.
-  echo [ERROR] Cannot write to database folder: %DATA_DIR%
-  echo Please install or extract the program in a writable folder (not protected Program Files).
-  if not defined CI pause
-  exit /b 1
-)
+rem Verify write permission inside \DB without parenthesized blocks
+if exist "%DATA_DIR%\.write_test" del /f /q "%DATA_DIR%\.write_test" >nul 2>nul
+> "%DATA_DIR%\.write_test" echo ok 2>nul
+if exist "%DATA_DIR%\.write_test" goto :WRITE_OK
+echo.
+echo [ERROR] Cannot write to database folder: %DATA_DIR%
+echo Please install or extract the program in a writable folder, not protected Program Files.
+if not defined CI pause
+exit /b 1
+
+:WRITE_OK
 del /f /q "%DATA_DIR%\.write_test" >nul 2>nul
 
 rem One-time seamless migration for Main Edition users upgrading from old AppData\data path
-if "%IS_TRIAL%"=="0" (
-  if not exist "%DATA_DIR%\mdcp.sqlite" (
-    if exist "%LOCALAPPDATA%\MedicalDietCalculatorPro\data\mdcp.sqlite" (
-      echo Migrating existing database from AppData to %DATA_DIR%\mdcp.sqlite ...
-      copy /y "%LOCALAPPDATA%\MedicalDietCalculatorPro\data\mdcp.sqlite" "%DATA_DIR%\mdcp.sqlite" >nul 2>nul
-      if exist "%LOCALAPPDATA%\MedicalDietCalculatorPro\data\mdcp.sqlite-wal" copy /y "%LOCALAPPDATA%\MedicalDietCalculatorPro\data\mdcp.sqlite-wal" "%DATA_DIR%\mdcp.sqlite-wal" >nul 2>nul
-      if exist "%LOCALAPPDATA%\MedicalDietCalculatorPro\data\mdcp.sqlite-shm" copy /y "%LOCALAPPDATA%\MedicalDietCalculatorPro\data\mdcp.sqlite-shm" "%DATA_DIR%\mdcp.sqlite-shm" >nul 2>nul
-    )
-  )
-)
+if "%IS_TRIAL%"=="0" if not exist "%DATA_DIR%\mdcp.sqlite" if exist "%LOCALAPPDATA%\MedicalDietCalculatorPro\data\mdcp.sqlite" call :MIGRATE_LEGACY_DB
 
 set "SQLITE_DB_PATH=%DATA_DIR%\mdcp.sqlite"
 set "LOG_FILE=%DATA_DIR%\server.log"
@@ -201,39 +194,39 @@ if exist "%PID_FILE%" del /f /q "%PID_FILE%" >nul 2>nul
 echo Starting Medical Diet Calculator Professional on http://127.0.0.1:%PORT% ...
 set "SERVER_ENTRY=%APP_ROOT%\dist\server.mjs"
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $q=[char]34; $p = Start-Process -FilePath $env:NODE_BIN -ArgumentList @('--no-warnings', ($q + $env:SERVER_ENTRY + $q)) -WorkingDirectory $env:APP_ROOT -WindowStyle Hidden -RedirectStandardOutput $env:LOG_FILE -RedirectStandardError $env:ERR_LOG_FILE -PassThru; Set-Content -Path $env:PID_FILE -Value $p.Id -Encoding ASCII;"
-if errorlevel 1 (
-  echo [ERROR] Failed to launch background server process.
-  echo Trying fallback launch mode...
-  start "MDCP_SERVER" /min "%NODE_BIN%" --no-warnings "%SERVER_ENTRY%"
-)
+if not errorlevel 1 goto :START_WAIT
+echo [WARN] PowerShell launcher failed; trying fallback launch mode...
+start "MDCP_SERVER" /min "%NODE_BIN%" --no-warnings "%SERVER_ENTRY%"
 
+:START_WAIT
 set "READY=0"
-setlocal enabledelayedexpansion
-for /l %%I in (1,1,30) do (
-  call :CHECK_HEALTH
-  if "!HEALTH_OK!"=="1" (
-    set "READY=1"
-    goto :AFTER_WAIT
-  )
-  ping -n 2 127.0.0.1 >nul
-)
-:AFTER_WAIT
-endlocal & set "READY=%READY%"
+set /a WAIT_TRIES=0
 
-if "%READY%"=="0" (
-  echo.
-  echo [ERROR] Server did not start within 30 seconds on port %PORT%.
-  echo Data dir : %DATA_DIR%
-  echo Stdout   : %LOG_FILE%
-  echo Stderr   : %ERR_LOG_FILE%
-  echo ------------------------------------------------------------
-  if exist "%LOG_FILE%" type "%LOG_FILE%"
-  if exist "%ERR_LOG_FILE%" type "%ERR_LOG_FILE%"
-  echo ------------------------------------------------------------
-  echo Tip: If port %PORT% is busy, create windows\port.txt containing e.g. 3050.
-  if not defined CI pause
-  exit /b 1
+:WAIT_LOOP
+call :CHECK_HEALTH
+if "%HEALTH_OK%"=="1" (
+  set "READY=1"
+  goto :AFTER_WAIT
 )
+set /a WAIT_TRIES+=1
+if %WAIT_TRIES% GEQ 30 goto :AFTER_WAIT
+ping -n 2 127.0.0.1 >nul
+goto :WAIT_LOOP
+
+:AFTER_WAIT
+if "%READY%"=="1" goto :OPEN_APP
+echo.
+echo [ERROR] Server did not start within 30 seconds on port %PORT%.
+echo Data dir : %DATA_DIR%
+echo Stdout   : %LOG_FILE%
+echo Stderr   : %ERR_LOG_FILE%
+echo ------------------------------------------------------------
+if exist "%LOG_FILE%" type "%LOG_FILE%"
+if exist "%ERR_LOG_FILE%" type "%ERR_LOG_FILE%"
+echo ------------------------------------------------------------
+echo Tip: If port %PORT% is busy, create windows\port.txt containing e.g. 3050.
+if not defined CI pause
+exit /b 1
 
 :OPEN_APP
 set "APP_URL=http://127.0.0.1:%PORT%"
@@ -256,4 +249,11 @@ exit /b 0
 set "HEALTH_OK=0"
 "%NODE_BIN%" --no-warnings -e "const p=process.env.PORT||'3000'; const c=new AbortController(); setTimeout(()=>c.abort(),1500); fetch('http://127.0.0.1:'+p+'/api/health',{signal:c.signal}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1));" >nul 2>nul
 if not errorlevel 1 set "HEALTH_OK=1"
+exit /b 0
+
+:MIGRATE_LEGACY_DB
+echo Migrating existing database from AppData to %DATA_DIR%\mdcp.sqlite ...
+copy /y "%LOCALAPPDATA%\MedicalDietCalculatorPro\data\mdcp.sqlite" "%DATA_DIR%\mdcp.sqlite" >nul 2>nul
+if exist "%LOCALAPPDATA%\MedicalDietCalculatorPro\data\mdcp.sqlite-wal" copy /y "%LOCALAPPDATA%\MedicalDietCalculatorPro\data\mdcp.sqlite-wal" "%DATA_DIR%\mdcp.sqlite-wal" >nul 2>nul
+if exist "%LOCALAPPDATA%\MedicalDietCalculatorPro\data\mdcp.sqlite-shm" copy /y "%LOCALAPPDATA%\MedicalDietCalculatorPro\data\mdcp.sqlite-shm" "%DATA_DIR%\mdcp.sqlite-shm" >nul 2>nul
 exit /b 0
