@@ -1,6 +1,6 @@
 ; Inno Setup 6 Script - Medical Diet Calculator Professional (Windows 10 / 11 x64)
 ; Zero Electron required. Bundles Node.js 22 runtime, pure JS server bundle, minimal runtime node_modules,
-; and preserves patient SQLite data safely across upgrades and uninstalls.
+; real multi-resolution Windows app-icon.ico, and preserves patient SQLite data safely across upgrades and uninstalls.
 
 #define MyAppName "Medical Diet Calculator Professional"
 #define MyAppVersion "1.0.0"
@@ -12,6 +12,8 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 UninstallDisplayName={#MyAppName}
+UninstallDisplayIcon={app}\windows\app-icon.ico
+SetupIconFile=app-icon.ico
 VersionInfoVersion={#MyAppVersion}.0
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -41,12 +43,13 @@ Name: "{localappdata}\MedicalDietCalculatorPro\backups"; Flags: uninsneveruninst
 Source: "stage\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\windows\START.bat"; WorkingDir: "{app}"
-Name: "{group}\Backup Database"; Filename: "{app}\windows\BACKUP.bat"; WorkingDir: "{app}"
-Name: "{group}\Stop Server"; Filename: "{app}\windows\STOP.bat"; WorkingDir: "{app}"
+Name: "{group}\{#MyAppName}"; Filename: "{app}\windows\START.bat"; WorkingDir: "{app}"; IconFilename: "{app}\windows\app-icon.ico"; IconIndex: 0
+Name: "{group}\Create Desktop Shortcut"; Filename: "{app}\windows\CREATE_SHORTCUT.bat"; WorkingDir: "{app}"; IconFilename: "{app}\windows\app-icon.ico"; IconIndex: 0
+Name: "{group}\Backup Database"; Filename: "{app}\windows\BACKUP.bat"; WorkingDir: "{app}"; IconFilename: "{app}\windows\app-icon.ico"; IconIndex: 0
+Name: "{group}\Stop Server"; Filename: "{app}\windows\STOP.bat"; WorkingDir: "{app}"; IconFilename: "{app}\windows\app-icon.ico"; IconIndex: 0
 Name: "{group}\Quick Start Guide"; Filename: "{app}\windows\README_WINDOWS.md"; WorkingDir: "{app}"
 Name: "{group}\Full Documentation"; Filename: "{app}\docs\DOCUMENTATION.md"; WorkingDir: "{app}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\windows\START.bat"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\windows\START.bat"; WorkingDir: "{app}"; IconFilename: "{app}\windows\app-icon.ico"; IconIndex: 0; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\windows\START.bat"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent

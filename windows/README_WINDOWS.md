@@ -6,14 +6,16 @@
 - الواجهة الجاهزة للإنتاج (`dist\index.html` وكل ملفات CSS/JS والصور).
 - خادم REST API المجمّع (`dist\server.mjs`).
 - مكتبات التشغيل الفعلية فقط (`node_modules\express` و `node_modules\zod`).
-- أدوات الإدارة: `START.bat` و `STOP.bat` و `BACKUP.bat` و `RESTORE.bat`.
+- أيقونة ويندوز حقيقية متعددة الدقة (`windows\app-icon.ico` — مقاسات 16 إلى 256 بكسل).
+- أدوات الإدارة: `START.bat` و `STOP.bat` و `BACKUP.bat` و `RESTORE.bat` و `CREATE_SHORTCUT.bat`.
 
 **يعمل أوفلاين بالكامل على أي جهاز Windows 10 أو Windows 11 (64-bit) دون اتصال بالإنترنت بعد التثبيت.**
 
 ---
 
 ## التشغيل السريع (Quick Start)
-- **التشغيل (Start):** شغّل `windows\START.bat` (أو اختصار سطح المكتب في نسخة التثبيت). سيفتح البرنامج تلقائياً في نافذة مستقلة (Edge App Mode بدون Electron) أو المتصفح الافتراضي على `http://localhost:3000`.
+- **التشغيل (Start):** شغّل `windows\START.bat` (أو اختصار سطح المكتب بالأيقونة الرسمية للبرنامج). سيفتح البرنامج تلقائياً في نافذة تطبيق مستقلة (Edge أو Chrome App Mode) أو المتصفح الافتراضي على `http://127.0.0.1:3000`.
+- **إنشاء/إصلاح أيقونة سطح المكتب:** شغّل `windows\CREATE_SHORTCUT.bat` لإنشاء اختصار على سطح المكتب بأيقونة البرنامج الحقيقية `windows\app-icon.ico` (مفيد خصوصاً في نسخة Portable ZIP أو لتحديث الأيقونة القديمة).
 - **أول تشغيل:** ستظهر لك شاشة إعداد المالك لإنشاء اسم العيادة وبريدك وكلمة المرور الخاصة بك.
 - **الإيقاف (Stop):** شغّل `windows\STOP.bat`.
 - **النسخ الاحتياطي (Backup):** شغّل `windows\BACKUP.bat` لإنشاء نسخة SQLite آمنة حتى أثناء عمل البرنامج (`VACUUM INTO`).
@@ -40,8 +42,17 @@
 
 ---
 
+## استكشاف الأخطاء (Troubleshooting)
+- يتم حفظ سجلات التشغيل والأخطاء تلقائياً في:
+  - `data\server.log` و `data\server.err.log` (في النسخة المحمولة Portable)
+  - `%LOCALAPPDATA%\MedicalDietCalculatorPro\data\server.log` و `server.err.log` (في نسخة التثبيت Setup EXE)
+- إذا كانت أيقونة سطح المكتب قديمة أو عامة، أعد تشغيل `windows\CREATE_SHORTCUT.bat` أو أعد تثبيت ملف الـ Setup الجديد.
+
+---
+
 ## English Summary
 - **Target PC Requirements:** Any clean Windows 10/11 (64-bit) PC. No Node.js, npm, Electron, Python, or internet needed.
+- **Desktop Icon:** Multi-resolution `windows\app-icon.ico` (16–256px) wired into Setup EXE, Start Menu, Uninstall entry, and Desktop shortcuts. Run `windows\CREATE_SHORTCUT.bat` anytime to recreate the Desktop shortcut with the real icon.
 - **Installed Data Path:** `%LOCALAPPDATA%\MedicalDietCalculatorPro\data\mdcp.sqlite` (preserved across upgrades and uninstalls).
 - **Portable Data Path:** `.\data\mdcp.sqlite` inside the extracted folder.
-- **Troubleshooting:** Startup logs are saved to `data\server.log` (or `%LOCALAPPDATA%\MedicalDietCalculatorPro\data\server.log`).
+- **Troubleshooting:** Startup logs are saved to `server.log` and `server.err.log` inside the data folder.

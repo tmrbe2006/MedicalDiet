@@ -95,6 +95,10 @@ copy /y "windows\BACKUP.bat" "%STAGE%\windows\" >nul
 if errorlevel 1 goto :FAIL
 copy /y "windows\RESTORE.bat" "%STAGE%\windows\" >nul
 if errorlevel 1 goto :FAIL
+copy /y "windows\CREATE_SHORTCUT.bat" "%STAGE%\windows\" >nul
+if errorlevel 1 goto :FAIL
+copy /y "windows\app-icon.ico" "%STAGE%\windows\" >nul
+if errorlevel 1 goto :FAIL
 copy /y "windows\backup.mjs" "%STAGE%\windows\" >nul
 if errorlevel 1 goto :FAIL
 copy /y "windows\README_WINDOWS.md" "%STAGE%\windows\" >nul
@@ -104,7 +108,7 @@ if errorlevel 1 goto :FAIL
 if exist "docs" xcopy /e /i /y "docs" "%STAGE%\docs" >nul
 if exist ".env.example" copy /y ".env.example" "%STAGE%\.env.example" >nul
 
-rem Write minimal runtime-only package.json containing only express and zod
+rem Write minimal runtime-only package.json containing express and zod
 node -e "const fs=require('fs'), path=require('path'); const pkg=JSON.parse(fs.readFileSync('package.json','utf8')); const deps={express:pkg.dependencies.express,zod:pkg.dependencies.zod}; if(!deps.express||!deps.zod){throw new Error('Missing express or zod in root package.json');} fs.writeFileSync(path.join(process.env.STAGE,'package.json'), JSON.stringify({name:'medical-diet-calculator-pro',version:process.env.VERSION,private:true,type:'module',dependencies:deps}, null, 2));"
 if errorlevel 1 (
   echo [ERROR] Failed to generate minimal runtime package.json.
@@ -112,7 +116,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo [4/7] Installing minimal runtime dependencies - express and zod only...
+echo [4/7] Installing minimal runtime dependencies - express and zod...
 pushd "%STAGE%"
 call npm install --omit=dev --ignore-scripts --no-audit --no-fund
 set "NPM_ERR=%ERRORLEVEL%"
@@ -127,7 +131,12 @@ echo [5/7] Verifying staged self-contained package...
 for %%P in (
   "%STAGE%\dist\index.html"
   "%STAGE%\dist\server.mjs"
+  "%STAGE%\dist\favicon.ico"
+  "%STAGE%\dist\app-icon.png"
+  "%STAGE%\dist\app-icon.jpg"
   "%STAGE%\windows\runtime\node.exe"
+  "%STAGE%\windows\app-icon.ico"
+  "%STAGE%\windows\CREATE_SHORTCUT.bat"
   "%STAGE%\windows\START.bat"
   "%STAGE%\windows\STOP.bat"
   "%STAGE%\windows\BACKUP.bat"
@@ -141,6 +150,13 @@ for %%P in (
     echo [ERROR] Missing required release file: %%P
     goto :FAIL
   )
+)
+
+rem Verify bundled dist\server.mjs only imports packages present in stage\package.json
+node -e "const fs=require('fs'); const src=fs.readFileSync(process.env.STAGE+'/dist/server.mjs','utf8'); const pkg=JSON.parse(fs.readFileSync(process.env.STAGE+'/package.json','utf8')); const allowed=new Set(Object.keys(pkg.dependencies)); const matches=[...src.matchAll(/from\s+[\x22']([^\x22']+)[\x22']/g)].map(m=>m[1]); const missing=[...new Set(matches.filter(s=>!s.startsWith('node:')&&!s.startsWith('.')&&!allowed.has(s)))]; if(missing.length){console.error('Missing staged runtime packages:',missing);process.exit(1);} console.log('Bundle imports verified:',matches.length,'statements OK');"
+if errorlevel 1 (
+  echo [ERROR] dist\server.mjs references packages missing from staged runtime.
+  goto :FAIL
 )
 
 "%STAGE%\windows\runtime\node.exe" --no-warnings --check "%STAGE%\dist\server.mjs"
@@ -162,7 +178,7 @@ echo [6/7] Creating Portable ZIP package without .installed marker...
 if exist "%STAGE%\windows\.installed" del /f /q "%STAGE%\windows\.installed" >nul 2>nul
 set "PORTABLE_ZIP=%OUTDIR%\MedicalDietCalculatorPro_Portable_%VERSION%.zip"
 if exist "%PORTABLE_ZIP%" del /f /q "%PORTABLE_ZIP%"
-powershell -NoProfile -Command "Compress-Archive -Path '%STAGE%\*' -DestinationPath '%PORTABLE_ZIP%' -CompressionLevel Optimal"
+powershell -NoProfile -Command "$ErrorActionPreference='Stop'; Compress-Archive -Path '%STAGE%\*' -DestinationPath '%PORTABLE_ZIP%' -CompressionLevel Optimal"
 if errorlevel 1 (
   echo [ERROR] Failed to create Portable ZIP archive.
   goto :FAIL

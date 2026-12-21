@@ -949,8 +949,12 @@ export function runAllScientificTests(): ScientificTestCase[] {
   return cases;
 }
 
-// Execute directly from CLI if run via tsx tests/scientific.test.ts
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Execute directly from CLI if run via tsx tests/scientific.test.ts (never when bundled into server.mjs)
+const isDirectScientificCli =
+  Boolean(process.argv[1]) &&
+  process.argv[1].replace(/\\/g, '/').endsWith('/scientific.test.ts') &&
+  import.meta.url.endsWith('/scientific.test.ts');
+if (isDirectScientificCli) {
   const results = runAllScientificTests();
   let failed = 0;
   console.log('\n=== Medical Diet Calculator Professional — Scientific Validation ===\n');
