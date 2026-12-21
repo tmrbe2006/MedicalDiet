@@ -3384,6 +3384,641 @@ app.get('/api/monthly-closing', requireAuth, (req, res) => {
   });
 });
 
+// ---------- Phase 1 (New Batch): Patient Follow-up Packages & Subscriptions ----------
+const packageCreateSchema = z.object({
+  patientId: z.string().min(1).max(100),
+  packageName: z.string().min(1).max(160),
+  totalSessions: z.number().int().min(1).max(200),
+  price: z.number().min(0).max(1000000),
+  currency: z.string().min(1).max(12).optional().default('EGP'),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  expiryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  notes: z.string().max(1000).optional().default(''),
+});
+
+app.get('/api/packages', requireAuth, (req, res) => {
+  const tenantId = req.user!.tenantId;
+  const patientId = typeof req.query.patientId === 'string' ? req.query.patientId.trim() : '';
+  const rows = patientId
+    ? db.prepare(`
+        SELECT p.*, pt.full_name as patient_name
+        FROM patient_packages p
+        LEFT JOIN patients pt ON pt.id = p.patient_id AND pt.tenant_id = p.tenant_id
+        WHERE p.tenant_id = ? AND p.patient_id = ?
+        ORDER BY p.created_at DESC
+      `).all(tenantId, patientId)
+    : db.prepare(`
+        SELECT p.*, pt.full_name as patient_name
+        FROM patient_packages p
+        LEFT JOIN patients pt ON pt.id = p.patient_id AND pt.tenant_id = p.tenant_id
+        WHERE p.tenant_id = ?
+        ORDER BY p.created_at DESC
+        LIMIT 300
+      `).all(tenantId);
+
+  res.json((rows as Array<Record<string, unknown>>).map((r) => ({
+    id: String(r.id),
+    patientId: String(r.patient_id),
+    patientName: String(r.patient_name || ''),
+    packageName: String(r.package_name),
+    totalSessions: Number(r.total_sessions || 0),
+    usedSessions: Number(r.used_sessions || 0),
+    remainingSessions: Math.max(0, Number(r.total_sessions || 0) - Number(r.used_sessions || 0)),
+    price: Number(r.price || 0),
+    currency: String(r.currency || 'EGP'),
+    startDate: String(r.start_date),
+    expiryDate: String(r.expiry_date),
+    status: String(r.status),
+    notes: String(r.notes || ''),
+  })));
+});
+
+app.post('/api/packages', requireAuth, (req, res) => {
+  const parsed = packageCreateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid package data' });
+    return;
+  }
+  const tenantId = req.user!.tenantId;
+  const d = parsed.data;
+  const pt = db.prepare(`SELECT id FROM patients WHERE id = ? AND tenant_id = ?`).get(d.patientId, tenantId);
+  if (!pt) {
+    res.status(404).json({ error: 'Patient not found' });
+    return;
+  }
+  const id = `pkg_${crypto.randomUUID().slice(0, 12)}`;
+  db.prepare(`
+    INSERT INTO patient_packages (id, tenant_id, patient_id, package_name, total_sessions, used_sessions, price, currency, start_date, expiry_date, status, notes)
+    VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 'active', ?)
+  `).run(id, tenantId, d.patientId, d.packageName, d.totalSessions, d.price, d.currency, d.startDate, d.expiryDate, d.notes);
+  writeAuditLog(tenantId, req.user!.id, req.user!.fullName, 'CREATE', 'patient_package', id, d.packageName);
+  res.status(201).json({ id });
+});
+
+app.post('/api/packages/:id/deduct', requireAuth, (req, res) => {
+  const tenantId = req.user!.tenantId;
+  const row = db.prepare(`SELECT * FROM patient_packages WHERE id = ? AND tenant_id = ?`).get(req.params.id, tenantId) as Record<string, unknown> | undefined;
+  if (!row) {
+    res.status(404).json({ error: 'Package not found' });
+    return;
+  }
+  const total = Number(row.total_sessions || 0);
+  const used = Number(row.used_sessions || 0);
+  if (used >= total) {
+    res.status(400).json({ error: 'No sessions remaining' });
+    return;
+  }
+  const nextUsed = used + 1;
+  const nextStatus = nextUsed >= total ? 'completed' : 'active';
+  db.prepare(`UPDATE patient_packages SET used_sessions = ?, status = ? WHERE id = ? AND tenant_id = ?`)
+    .run(nextUsed, nextStatus, req.params.id, tenantId);
+  writeAuditLog(tenantId, req.user!.id, req.user!.fullName, 'UPDATE', 'patient_package', String(req.params.id), `deduct:${nextUsed}/${total}`);
+  res.json({ ok: true, usedSessions: nextUsed, remainingSessions: total - nextUsed, status: nextStatus });
+});
+
+app.delete('/api/packages/:id', requireAuth, (req, res) => {
+  db.prepare(`DELETE FROM patient_packages WHERE id = ? AND tenant_id = ?`).run(req.params.id, req.user!.tenantId);
+  res.json({ ok: true });
+});
+
+// ---------- Phase 6 (New Batch): Patient Self-Service QR Portal ----------
+app.get('/api/portal/list/:patientId', requireAuth, (req, res) => {
+  const rows = db.prepare(`
+    SELECT id, token, expires_at, revoked, created_by, created_at
+    FROM patient_portal_tokens
+    WHERE tenant_id = ? AND patient_id = ?
+    ORDER BY created_at DESC
+    LIMIT 20
+  `).all(req.user!.tenantId, req.params.patientId) as Array<Record<string, unknown>>;
+  res.json(rows.map((r) => ({
+    id: String(r.id),
+    token: String(r.token),
+    expiresAt: String(r.expires_at),
+    revoked: Boolean(r.revoked),
+    createdBy: String(r.created_by || ''),
+    createdAt: String(r.created_at),
+  })));
+});
+
+app.post('/api/portal/create', requireAuth, (req, res) => {
+  const tenantId = req.user!.tenantId;
+  const patientId = String(req.body?.patientId || '').trim();
+  const validDays = Math.max(1, Math.min(90, Number(req.body?.validDays || 14)));
+  const pt = db.prepare(`SELECT id FROM patients WHERE id = ? AND tenant_id = ?`).get(patientId, tenantId);
+  if (!pt) {
+    res.status(404).json({ error: 'Patient not found' });
+    return;
+  }
+  const id = `prt_${crypto.randomUUID().slice(0, 12)}`;
+  const token = crypto.randomBytes(24).toString('base64url');
+  const expiresAt = new Date(Date.now() + validDays * 86400_000).toISOString();
+  db.prepare(`
+    INSERT INTO patient_portal_tokens (id, tenant_id, patient_id, token, expires_at, revoked, created_by)
+    VALUES (?, ?, ?, ?, ?, 0, ?)
+  `).run(id, tenantId, patientId, token, expiresAt, req.user!.fullName);
+  writeAuditLog(tenantId, req.user!.id, req.user!.fullName, 'CREATE', 'portal_token', id, `${validDays}d`);
+  res.status(201).json({ id, token, expiresAt });
+});
+
+app.delete('/api/portal/:id', requireAuth, (req, res) => {
+  db.prepare(`UPDATE patient_portal_tokens SET revoked = 1 WHERE id = ? AND tenant_id = ?`).run(req.params.id, req.user!.tenantId);
+  res.json({ ok: true });
+});
+
+// Public read-only portal lookup by unguessable expiring token
+app.get('/api/public/portal/:token', (req, res) => {
+  const token = String(req.params.token || '').trim();
+  if (token.length < 16 || token.length > 120) {
+    res.status(404).json({ error: 'Invalid link' });
+    return;
+  }
+  const tokRow = db.prepare(`
+    SELECT tenant_id, patient_id, expires_at, revoked
+    FROM patient_portal_tokens
+    WHERE token = ?
+  `).get(token) as { tenant_id: string; patient_id: string; expires_at: string; revoked: number } | undefined;
+
+  if (!tokRow || tokRow.revoked || Date.now() > Date.parse(tokRow.expires_at)) {
+    res.status(404).json({ error: 'Portal link expired or revoked' });
+    return;
+  }
+
+  const clinic = db.prepare(`SELECT name, phone, address FROM tenants WHERE id = ?`).get(tokRow.tenant_id) as { name: string; phone?: string; address?: string } | undefined;
+  const patient = db.prepare(`
+    SELECT full_name, current_weight_kg, target_weight_kg, next_appointment
+    FROM patients WHERE id = ? AND tenant_id = ?
+  `).get(tokRow.patient_id, tokRow.tenant_id) as { full_name: string; current_weight_kg: number; target_weight_kg: number | null; next_appointment: string | null } | undefined;
+
+  if (!patient) {
+    res.status(404).json({ error: 'Patient not found' });
+    return;
+  }
+
+  const weeklyPlan = db.prepare(`
+    SELECT title, target_kcal, days_json, notes
+    FROM weekly_meal_plans
+    WHERE tenant_id = ? AND patient_id = ?
+    ORDER BY created_at DESC LIMIT 1
+  `).get(tokRow.tenant_id, tokRow.patient_id) as { title: string; target_kcal: number; days_json: string; notes: string } | undefined;
+
+  const pkg = db.prepare(`
+    SELECT package_name, total_sessions, used_sessions, expiry_date
+    FROM patient_packages
+    WHERE tenant_id = ? AND patient_id = ? AND status = 'active'
+    ORDER BY created_at DESC LIMIT 1
+  `).get(tokRow.tenant_id, tokRow.patient_id) as { package_name: string; total_sessions: number; used_sessions: number; expiry_date: string } | undefined;
+
+  let days: unknown[] = [];
+  if (weeklyPlan?.days_json) {
+    try {
+      const parsedDays = JSON.parse(weeklyPlan.days_json);
+      if (Array.isArray(parsedDays)) days = parsedDays;
+    } catch {
+      days = [];
+    }
+  }
+
+  res.json({
+    clinic: {
+      name: clinic?.name || 'Medical Clinic',
+      phone: clinic?.phone || '',
+      address: clinic?.address || '',
+    },
+    patient: {
+      fullName: patient.full_name,
+      currentWeightKg: patient.current_weight_kg,
+      targetWeightKg: patient.target_weight_kg,
+      nextAppointment: patient.next_appointment,
+    },
+    weeklyPlan: weeklyPlan
+      ? { title: weeklyPlan.title, targetKcal: weeklyPlan.target_kcal, notes: weeklyPlan.notes || '', days }
+      : null,
+    activePackage: pkg
+      ? {
+          packageName: pkg.package_name,
+          totalSessions: pkg.total_sessions,
+          usedSessions: pkg.used_sessions,
+          remainingSessions: Math.max(0, pkg.total_sessions - pkg.used_sessions),
+          expiryDate: pkg.expiry_date,
+        }
+      : null,
+    expiresAt: tokRow.expires_at,
+  });
+});
+
+// ---------- Phase 1 (Batch E): Structured SOAP Clinical Visit Notes ----------
+const soapSchema = z.object({
+  patientId: z.string().min(1).max(100),
+  visitDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  title: z.string().max(180).optional().default(''),
+  subjective: z.string().max(4000).optional().default(''),
+  objective: z.string().max(4000).optional().default(''),
+  assessment: z.string().max(4000).optional().default(''),
+  plan: z.string().max(4000).optional().default(''),
+});
+
+app.get('/api/soap-notes', requireAuth, (req, res) => {
+  const tenantId = req.user!.tenantId;
+  const patientId = typeof req.query.patientId === 'string' ? req.query.patientId.trim() : '';
+  const rows = patientId
+    ? db.prepare(`
+        SELECT s.*, p.full_name as patient_name
+        FROM soap_notes s
+        LEFT JOIN patients p ON p.id = s.patient_id AND p.tenant_id = s.tenant_id
+        WHERE s.tenant_id = ? AND s.patient_id = ?
+        ORDER BY s.visit_date DESC, s.created_at DESC
+      `).all(tenantId, patientId)
+    : db.prepare(`
+        SELECT s.*, p.full_name as patient_name
+        FROM soap_notes s
+        LEFT JOIN patients p ON p.id = s.patient_id AND p.tenant_id = s.tenant_id
+        WHERE s.tenant_id = ?
+        ORDER BY s.visit_date DESC, s.created_at DESC
+        LIMIT 200
+      `).all(tenantId);
+
+  res.json((rows as Array<Record<string, unknown>>).map((r) => ({
+    id: String(r.id),
+    patientId: String(r.patient_id),
+    patientName: String(r.patient_name || ''),
+    visitDate: String(r.visit_date),
+    title: String(r.title || ''),
+    subjective: String(r.subjective || ''),
+    objective: String(r.objective || ''),
+    assessment: String(r.assessment || ''),
+    plan: String(r.plan || ''),
+    authorName: String(r.author_name || ''),
+  })));
+});
+
+app.post('/api/soap-notes', requireAuth, (req, res) => {
+  const parsed = soapSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid SOAP note payload' });
+    return;
+  }
+  const d = parsed.data;
+  const tenantId = req.user!.tenantId;
+  const pt = db.prepare(`SELECT id FROM patients WHERE id = ? AND tenant_id = ?`).get(d.patientId, tenantId);
+  if (!pt) {
+    res.status(404).json({ error: 'Patient not found' });
+    return;
+  }
+  const id = `soap_${crypto.randomUUID().slice(0, 12)}`;
+  db.prepare(`
+    INSERT INTO soap_notes (id, tenant_id, patient_id, visit_date, title, subjective, objective, assessment, plan, author_name)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(id, tenantId, d.patientId, d.visitDate, d.title, d.subjective, d.objective, d.assessment, d.plan, req.user!.fullName);
+  writeAuditLog(tenantId, req.user!.id, req.user!.fullName, 'CREATE', 'soap_note', id, d.visitDate);
+  res.status(201).json({ id });
+});
+
+app.delete('/api/soap-notes/:id', requireAuth, (req, res) => {
+  db.prepare(`DELETE FROM soap_notes WHERE id = ? AND tenant_id = ?`).run(req.params.id, req.user!.tenantId);
+  res.json({ ok: true });
+});
+
+// ---------- Phase 2 (Batch E): Recurring Lab Schedule & Reminders ----------
+const labRemSchema = z.object({
+  patientId: z.string().min(1).max(100),
+  testName: z.string().min(1).max(160),
+  intervalMonths: z.number().int().min(1).max(24),
+  lastDoneDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
+  nextDueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  notes: z.string().max(1000).optional().default(''),
+});
+
+app.get('/api/lab-reminders', requireAuth, (req, res) => {
+  const tenantId = req.user!.tenantId;
+  const patientId = typeof req.query.patientId === 'string' ? req.query.patientId.trim() : '';
+  const rows = patientId
+    ? db.prepare(`
+        SELECT r.*, p.full_name as patient_name
+        FROM lab_reminders r
+        LEFT JOIN patients p ON p.id = r.patient_id AND p.tenant_id = r.tenant_id
+        WHERE r.tenant_id = ? AND r.patient_id = ?
+        ORDER BY r.status ASC, r.next_due_date ASC
+      `).all(tenantId, patientId)
+    : db.prepare(`
+        SELECT r.*, p.full_name as patient_name
+        FROM lab_reminders r
+        LEFT JOIN patients p ON p.id = r.patient_id AND p.tenant_id = r.tenant_id
+        WHERE r.tenant_id = ?
+        ORDER BY r.status ASC, r.next_due_date ASC
+        LIMIT 300
+      `).all(tenantId);
+
+  res.json((rows as Array<Record<string, unknown>>).map((r) => ({
+    id: String(r.id),
+    patientId: String(r.patient_id),
+    patientName: String(r.patient_name || ''),
+    testName: String(r.test_name),
+    intervalMonths: Number(r.interval_months || 3),
+    lastDoneDate: r.last_done_date ? String(r.last_done_date) : null,
+    nextDueDate: String(r.next_due_date),
+    status: String(r.status),
+    notes: String(r.notes || ''),
+  })));
+});
+
+app.post('/api/lab-reminders', requireAuth, (req, res) => {
+  const parsed = labRemSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid lab reminder payload' });
+    return;
+  }
+  const d = parsed.data;
+  const tenantId = req.user!.tenantId;
+  const pt = db.prepare(`SELECT id FROM patients WHERE id = ? AND tenant_id = ?`).get(d.patientId, tenantId);
+  if (!pt) {
+    res.status(404).json({ error: 'Patient not found' });
+    return;
+  }
+  const id = `lrm_${crypto.randomUUID().slice(0, 12)}`;
+  db.prepare(`
+    INSERT INTO lab_reminders (id, tenant_id, patient_id, test_name, interval_months, last_done_date, next_due_date, status, notes)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+  `).run(id, tenantId, d.patientId, d.testName, d.intervalMonths, d.lastDoneDate ?? null, d.nextDueDate, d.notes);
+  res.status(201).json({ id });
+});
+
+app.post('/api/lab-reminders/:id/complete', requireAuth, (req, res) => {
+  const tenantId = req.user!.tenantId;
+  const row = db.prepare(`SELECT * FROM lab_reminders WHERE id = ? AND tenant_id = ?`).get(req.params.id, tenantId) as Record<string, unknown> | undefined;
+  if (!row) {
+    res.status(404).json({ error: 'Reminder not found' });
+    return;
+  }
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const dt = new Date(`${todayStr}T00:00:00Z`);
+  dt.setUTCMonth(dt.getUTCMonth() + Number(row.interval_months || 3));
+  const nextDue = dt.toISOString().slice(0, 10);
+  db.prepare(`UPDATE lab_reminders SET last_done_date = ?, next_due_date = ?, status = 'pending' WHERE id = ? AND tenant_id = ?`)
+    .run(todayStr, nextDue, req.params.id, tenantId);
+  res.json({ ok: true, lastDoneDate: todayStr, nextDueDate: nextDue });
+});
+
+app.delete('/api/lab-reminders/:id', requireAuth, (req, res) => {
+  db.prepare(`DELETE FROM lab_reminders WHERE id = ? AND tenant_id = ?`).run(req.params.id, req.user!.tenantId);
+  res.json({ ok: true });
+});
+
+// ---------- Phase 1 (Batch F): Unified Patient Clinical Timeline ----------
+app.get('/api/patients/:id/timeline', requireAuth, (req, res) => {
+  const tenantId = req.user!.tenantId;
+  const pid = req.params.id;
+  const events: Array<{ id: string; type: string; date: string; title: string; detail: string }> = [];
+
+  const visits = db.prepare(`SELECT id, visit_date, weight_kg, bmi, compliance_pct, notes FROM patient_visits WHERE tenant_id = ? AND patient_id = ?`).all(tenantId, pid) as Array<Record<string, unknown>>;
+  for (const v of visits) {
+    events.push({
+      id: `v_${v.id}`,
+      type: 'visit',
+      date: String(v.visit_date),
+      title: `Visit · ${v.weight_kg} kg`,
+      detail: [v.bmi != null ? `BMI ${v.bmi}` : '', v.compliance_pct != null ? `Compliance ${v.compliance_pct}%` : '', String(v.notes || '')].filter(Boolean).join(' · '),
+    });
+  }
+
+  const labs = db.prepare(`SELECT id, test_date, test_name, value, unit, flag FROM laboratory_results WHERE tenant_id = ? AND patient_id = ?`).all(tenantId, pid) as Array<Record<string, unknown>>;
+  for (const l of labs) {
+    events.push({
+      id: `l_${l.id}`,
+      type: 'lab',
+      date: String(l.test_date),
+      title: `${l.test_name}: ${l.value} ${l.unit || ''}`.trim(),
+      detail: String(l.flag || 'normal'),
+    });
+  }
+
+  const inbody = db.prepare(`SELECT id, scan_date, weight_kg, body_fat_pct, smm_kg FROM inbody_measurements WHERE tenant_id = ? AND patient_id = ?`).all(tenantId, pid) as Array<Record<string, unknown>>;
+  for (const b of inbody) {
+    events.push({
+      id: `b_${b.id}`,
+      type: 'inbody',
+      date: String(b.scan_date),
+      title: `InBody · ${b.weight_kg} kg`,
+      detail: [b.body_fat_pct != null ? `BF ${b.body_fat_pct}%` : '', b.smm_kg != null ? `SMM ${b.smm_kg} kg` : ''].filter(Boolean).join(' · '),
+    });
+  }
+
+  const soaps = db.prepare(`SELECT id, visit_date, title, assessment FROM soap_notes WHERE tenant_id = ? AND patient_id = ?`).all(tenantId, pid) as Array<Record<string, unknown>>;
+  for (const s of soaps) {
+    events.push({
+      id: `s_${s.id}`,
+      type: 'soap',
+      date: String(s.visit_date),
+      title: String(s.title || 'SOAP Note'),
+      detail: String(s.assessment || '').slice(0, 140),
+    });
+  }
+
+  const pkgs = db.prepare(`SELECT id, start_date, package_name, used_sessions, total_sessions FROM patient_packages WHERE tenant_id = ? AND patient_id = ?`).all(tenantId, pid) as Array<Record<string, unknown>>;
+  for (const p of pkgs) {
+    events.push({
+      id: `p_${p.id}`,
+      type: 'package',
+      date: String(p.start_date),
+      title: String(p.package_name),
+      detail: `${p.used_sessions}/${p.total_sessions} sessions used`,
+    });
+  }
+
+  events.sort((a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : 0));
+  res.json({ events });
+});
+
+// ---------- Phase 2 (Batch F): Weekly Behavioral Goals & Habits ----------
+app.get('/api/goals', requireAuth, (req, res) => {
+  const tenantId = req.user!.tenantId;
+  const patientId = typeof req.query.patientId === 'string' ? req.query.patientId.trim() : '';
+  if (!patientId) {
+    res.json([]);
+    return;
+  }
+  const rows = db.prepare(`
+    SELECT * FROM patient_goals WHERE tenant_id = ? AND patient_id = ? ORDER BY created_at DESC LIMIT 50
+  `).all(tenantId, patientId) as Array<Record<string, unknown>>;
+
+  res.json(rows.map((r) => {
+    let daysDone: number[] = [0, 0, 0, 0, 0, 0, 0];
+    try {
+      const parsed = JSON.parse(String(r.days_done_json || '[]'));
+      if (Array.isArray(parsed) && parsed.length === 7) daysDone = parsed.map((n) => (n ? 1 : 0));
+    } catch {
+      daysDone = [0, 0, 0, 0, 0, 0, 0];
+    }
+    return {
+      id: String(r.id),
+      patientId: String(r.patient_id),
+      title: String(r.title),
+      targetLabel: String(r.target_label || ''),
+      daysDone,
+      weekStart: String(r.week_start),
+    };
+  }));
+});
+
+app.post('/api/goals', requireAuth, (req, res) => {
+  const tenantId = req.user!.tenantId;
+  const patientId = String(req.body?.patientId || '').trim();
+  const title = String(req.body?.title || '').trim().slice(0, 160);
+  const targetLabel = String(req.body?.targetLabel || '').trim().slice(0, 80);
+  const weekStart = typeof req.body?.weekStart === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.weekStart)
+    ? req.body.weekStart
+    : new Date().toISOString().slice(0, 10);
+  if (!patientId || !title) {
+    res.status(400).json({ error: 'Patient and title required' });
+    return;
+  }
+  const id = `gol_${crypto.randomUUID().slice(0, 12)}`;
+  db.prepare(`
+    INSERT INTO patient_goals (id, tenant_id, patient_id, title, target_label, days_done_json, week_start)
+    VALUES (?, ?, ?, ?, ?, '[0,0,0,0,0,0,0]', ?)
+  `).run(id, tenantId, patientId, title, targetLabel, weekStart);
+  res.status(201).json({ id });
+});
+
+app.put('/api/goals/:id/toggle', requireAuth, (req, res) => {
+  const tenantId = req.user!.tenantId;
+  const dayIdx = Number(req.body?.dayIndex);
+  if (!Number.isInteger(dayIdx) || dayIdx < 0 || dayIdx > 6) {
+    res.status(400).json({ error: 'Invalid day index' });
+    return;
+  }
+  const row = db.prepare(`SELECT days_done_json FROM patient_goals WHERE id = ? AND tenant_id = ?`).get(req.params.id, tenantId) as { days_done_json: string } | undefined;
+  if (!row) {
+    res.status(404).json({ error: 'Goal not found' });
+    return;
+  }
+  let arr: number[] = [0, 0, 0, 0, 0, 0, 0];
+  try {
+    const parsed = JSON.parse(row.days_done_json || '[]');
+    if (Array.isArray(parsed) && parsed.length === 7) arr = parsed.map((n) => (n ? 1 : 0));
+  } catch {
+    arr = [0, 0, 0, 0, 0, 0, 0];
+  }
+  arr[dayIdx] = arr[dayIdx] ? 0 : 1;
+  db.prepare(`UPDATE patient_goals SET days_done_json = ? WHERE id = ? AND tenant_id = ?`).run(JSON.stringify(arr), req.params.id, tenantId);
+  res.json({ ok: true, daysDone: arr });
+});
+
+app.delete('/api/goals/:id', requireAuth, (req, res) => {
+  db.prepare(`DELETE FROM patient_goals WHERE id = ? AND tenant_id = ?`).run(req.params.id, req.user!.tenantId);
+  res.json({ ok: true });
+});
+
+// ---------- Phase 4 (Batch F): Official Medical Certificates & Letters ----------
+const certSchema = z.object({
+  patientId: z.string().min(1).max(100),
+  certType: z.string().min(1).max(60),
+  recipient: z.string().max(180).optional().default(''),
+  issueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  subject: z.string().max(220).optional().default(''),
+  body: z.string().min(1).max(4000),
+});
+
+app.get('/api/certificates', requireAuth, (req, res) => {
+  const tenantId = req.user!.tenantId;
+  const rows = db.prepare(`
+    SELECT c.*, p.full_name as patient_name
+    FROM medical_certificates c
+    LEFT JOIN patients p ON p.id = c.patient_id AND p.tenant_id = c.tenant_id
+    WHERE c.tenant_id = ?
+    ORDER BY c.issue_date DESC, c.created_at DESC
+    LIMIT 150
+  `).all(tenantId) as Array<Record<string, unknown>>;
+  res.json(rows.map((r) => ({
+    id: String(r.id),
+    patientId: String(r.patient_id),
+    patientName: String(r.patient_name || ''),
+    certType: String(r.cert_type),
+    recipient: String(r.recipient || ''),
+    issueDate: String(r.issue_date),
+    subject: String(r.subject || ''),
+    body: String(r.body || ''),
+    issuedBy: String(r.issued_by || ''),
+  })));
+});
+
+app.post('/api/certificates', requireAuth, (req, res) => {
+  const parsed = certSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid certificate payload' });
+    return;
+  }
+  const d = parsed.data;
+  const id = `crt_${crypto.randomUUID().slice(0, 12)}`;
+  db.prepare(`
+    INSERT INTO medical_certificates (id, tenant_id, patient_id, cert_type, recipient, issue_date, subject, body, issued_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(id, req.user!.tenantId, d.patientId, d.certType, d.recipient, d.issueDate, d.subject, d.body, req.user!.fullName);
+  res.status(201).json({ id });
+});
+
+app.delete('/api/certificates/:id', requireAuth, (req, res) => {
+  db.prepare(`DELETE FROM medical_certificates WHERE id = ? AND tenant_id = ?`).run(req.params.id, req.user!.tenantId);
+  res.json({ ok: true });
+});
+
+// ---------- Phase 5 (Batch F): Patient Feedback & NPS Satisfaction ----------
+const fbSchema = z.object({
+  patientId: z.string().max(100).optional().nullable(),
+  ratingStars: z.number().int().min(1).max(5),
+  npsScore: z.number().int().min(0).max(10),
+  comment: z.string().max(1000).optional().default(''),
+  visitDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+
+app.get('/api/feedback', requireAuth, (req, res) => {
+  const tenantId = req.user!.tenantId;
+  const rows = db.prepare(`
+    SELECT f.*, p.full_name as patient_name
+    FROM patient_feedback f
+    LEFT JOIN patients p ON p.id = f.patient_id AND p.tenant_id = f.tenant_id
+    WHERE f.tenant_id = ?
+    ORDER BY f.visit_date DESC, f.created_at DESC
+    LIMIT 200
+  `).all(tenantId) as Array<Record<string, unknown>>;
+
+  const items = rows.map((r) => ({
+    id: String(r.id),
+    patientName: String(r.patient_name || ''),
+    ratingStars: Number(r.rating_stars || 5),
+    npsScore: Number(r.nps_score || 10),
+    comment: String(r.comment || ''),
+    visitDate: String(r.visit_date),
+  }));
+
+  const count = items.length;
+  const avgStars = count ? Math.round((items.reduce((s, x) => s + x.ratingStars, 0) / count) * 100) / 100 : 0;
+  const promoters = items.filter((x) => x.npsScore >= 9).length;
+  const detractors = items.filter((x) => x.npsScore <= 6).length;
+  const nps = count ? Math.round(((promoters - detractors) / count) * 100) : 0;
+
+  res.json({ summary: { count, avgStars, nps, promoters, detractors }, items });
+});
+
+app.post('/api/feedback', requireAuth, (req, res) => {
+  const parsed = fbSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid feedback payload' });
+    return;
+  }
+  const d = parsed.data;
+  const id = `fbk_${crypto.randomUUID().slice(0, 12)}`;
+  db.prepare(`
+    INSERT INTO patient_feedback (id, tenant_id, patient_id, rating_stars, nps_score, comment, visit_date)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(id, req.user!.tenantId, d.patientId || null, d.ratingStars, d.npsScore, d.comment, d.visitDate);
+  res.status(201).json({ id });
+});
+
+app.delete('/api/feedback/:id', requireAuth, (req, res) => {
+  db.prepare(`DELETE FROM patient_feedback WHERE id = ? AND tenant_id = ?`).run(req.params.id, req.user!.tenantId);
+  res.json({ ok: true });
+});
+
 // ---------- Report Designer Templates CRUD ----------
 app.get('/api/reports/templates', requireAuth, (req, res) => {
   const rows = db.prepare(`SELECT * FROM report_designer_templates WHERE tenant_id = ? ORDER BY created_at DESC`).all(req.user!.tenantId) as Array<Record<string, unknown>>;

@@ -51,6 +51,26 @@ import {
   Clock,
   FileSpreadsheet,
   UsersRound,
+  Ticket,
+  MoonStar,
+  Droplets,
+  UtensilsCrossed,
+  Plane,
+  QrCode,
+  ClipboardList,
+  CalendarCheck2,
+  ShieldAlert,
+  BriefcaseBusiness,
+  Brain,
+  ChefHat,
+  History,
+  Target,
+  Zap,
+  FileBadge2,
+  Star,
+  ChevronDown,
+  ChevronRight,
+  Pin,
 } from 'lucide-react';
 import { UI_LABELS, type Lang } from '../shared/i18n.ts';
 import { applySkinToDocument, CLINICAL_SKINS } from '../shared/skins.ts';
@@ -103,6 +123,24 @@ import { ReverseDietView } from './components/ReverseDietView.tsx';
 import { MedScheduleView } from './components/MedScheduleView.tsx';
 import { MonthlyClosingView } from './components/MonthlyClosingView.tsx';
 import { FamilyMealsView } from './components/FamilyMealsView.tsx';
+import { PackagesView } from './components/PackagesView.tsx';
+import { FastingPlannerView } from './components/FastingPlannerView.tsx';
+import { HydrationTrackerView } from './components/HydrationTrackerView.tsx';
+import { DiningOutView } from './components/DiningOutView.tsx';
+import { TravelGuideView } from './components/TravelGuideView.tsx';
+import { PatientPortalView } from './components/PatientPortalView.tsx';
+import { PublicPortalPage } from './components/PublicPortalPage.tsx';
+import { SoapNotesView } from './components/SoapNotesView.tsx';
+import { LabScheduleView } from './components/LabScheduleView.tsx';
+import { AllergySwapsView } from './components/AllergySwapsView.tsx';
+import { ShiftWorkPlannerView } from './components/ShiftWorkPlannerView.tsx';
+import { SleepStressView } from './components/SleepStressView.tsx';
+import { RecipeScalerView } from './components/RecipeScalerView.tsx';
+import { ClinicalTimelineView } from './components/ClinicalTimelineView.tsx';
+import { PatientGoalsView } from './components/PatientGoalsView.tsx';
+import { WorkoutFuelingView } from './components/WorkoutFuelingView.tsx';
+import { MedicalCertificatesView } from './components/MedicalCertificatesView.tsx';
+import { FeedbackSurveyView } from './components/FeedbackSurveyView.tsx';
 
 function AppShell({
   lang,
@@ -133,6 +171,56 @@ function AppShell({
   const [activeNav, setActiveNav] = useState<NavSection>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [sidebarSearch, setSidebarSearch] = useState('');
+  const [pinnedScreens, setPinnedScreens] = useState<NavSection[]>(() => {
+    try {
+      const raw = localStorage.getItem('mdcp_fav_screens');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed as NavSection[];
+      }
+    } catch {
+      // fall through
+    }
+    return ['dashboard', 'patients', 'weeklyPlanner', 'clinicOps', 'reports'];
+  });
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<number, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem('mdcp_collapsed_groups');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed as Record<number, boolean>;
+      }
+    } catch {
+      // fall through
+    }
+    return {};
+  });
+
+  const togglePin = (id: NavSection, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setPinnedScreens((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+      try {
+        localStorage.setItem('mdcp_fav_screens', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const toggleGroup = (gi: number) => {
+    setCollapsedGroups((prev) => {
+      const next = { ...prev, [gi]: !prev[gi] };
+      try {
+        localStorage.setItem('mdcp_collapsed_groups', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -170,7 +258,7 @@ function AppShell({
   // Ensure active screen stays accessible when permissions change
   useEffect(() => {
     if (!canView(activeNav)) {
-      const fallbackOrder: NavSection[] = ['dashboard', 'patients', 'patientTransfer', 'anthropometry', 'inbody', 'progressPhotos', 'energy', 'macros', 'reverseDiet', 'clinicalCare', 'specialtyCalcs', 'specialTools', 'sportsPediatrics', 'wellnessPractice', 'glp1Tracker', 'dietaryRecall', 'symptomDiary', 'familyMeals', 'weeklyPlanner', 'patientHandout', 'education', 'whatsappCenter', 'clinicOps', 'clinicFinance', 'commissions', 'monthlyClosing', 'inventory', 'recallQueue', 'intakeForms', 'referrals', 'outcomes', 'foods', 'exchanges', 'protocols', 'mealPlans', 'followup', 'labs', 'labTools', 'medications', 'medSchedule', 'reports', 'admin'];
+      const fallbackOrder: NavSection[] = ['dashboard', 'patients', 'clinicalTimeline', 'patientGoals', 'patientTransfer', 'patientPortal', 'anthropometry', 'inbody', 'progressPhotos', 'energy', 'macros', 'reverseDiet', 'hydrationTracker', 'sleepStressTracker', 'workoutFueling', 'fastingPlanner', 'clinicalCare', 'specialtyCalcs', 'specialTools', 'sportsPediatrics', 'wellnessPractice', 'glp1Tracker', 'dietaryRecall', 'symptomDiary', 'familyMeals', 'recipeScaler', 'allergySwapMatrix', 'shiftWorkPlanner', 'diningOut', 'travelGuide', 'weeklyPlanner', 'patientHandout', 'education', 'whatsappCenter', 'clinicOps', 'soapNotes', 'medicalCertificates', 'packages', 'clinicFinance', 'commissions', 'monthlyClosing', 'inventory', 'recallQueue', 'intakeForms', 'referrals', 'feedbackSurvey', 'outcomes', 'foods', 'exchanges', 'protocols', 'mealPlans', 'followup', 'labs', 'labSchedule', 'labTools', 'medications', 'medSchedule', 'reports', 'admin'];
       const allowed = fallbackOrder.find((s) => canView(s));
       if (allowed && allowed !== activeNav) setActiveNav(allowed);
     }
@@ -188,6 +276,7 @@ function AppShell({
         { id: 'dashboard', icon: LayoutDashboard },
         { id: 'patients', icon: Users },
         { id: 'patientTransfer', icon: FileJson },
+        { id: 'patientPortal', icon: QrCode },
       ],
     },
     {
@@ -205,6 +294,8 @@ function AppShell({
         { id: 'wellnessPractice', icon: ShieldPlus },
         { id: 'glp1Tracker', icon: Syringe },
         { id: 'reverseDiet', icon: TrendingUp },
+        { id: 'hydrationTracker', icon: Droplets },
+        { id: 'sleepStressTracker', icon: Brain },
       ],
     },
     {
@@ -213,6 +304,13 @@ function AppShell({
         { id: 'dietaryRecall', icon: Utensils },
         { id: 'symptomDiary', icon: NotebookPen },
         { id: 'familyMeals', icon: UsersRound },
+        { id: 'recipeScaler', icon: ChefHat },
+        { id: 'workoutFueling', icon: Zap },
+        { id: 'allergySwapMatrix', icon: ShieldAlert },
+        { id: 'shiftWorkPlanner', icon: BriefcaseBusiness },
+        { id: 'fastingPlanner', icon: MoonStar },
+        { id: 'diningOut', icon: UtensilsCrossed },
+        { id: 'travelGuide', icon: Plane },
         { id: 'foods', icon: Database },
         { id: 'exchanges', icon: ArrowLeftRight },
         { id: 'protocols', icon: BookOpen },
@@ -227,6 +325,8 @@ function AppShell({
       title: UI_LABELS.groups.records,
       items: [
         { id: 'clinicOps', icon: CalendarDays },
+        { id: 'soapNotes', icon: ClipboardList },
+        { id: 'packages', icon: Ticket },
         { id: 'clinicFinance', icon: Wallet },
         { id: 'commissions', icon: Percent },
         { id: 'monthlyClosing', icon: FileSpreadsheet },
@@ -236,6 +336,7 @@ function AppShell({
         { id: 'referrals', icon: FilePlus2 },
         { id: 'followup', icon: TrendingDown },
         { id: 'labs', icon: FlaskConical },
+        { id: 'labSchedule', icon: CalendarCheck2 },
         { id: 'labTools', icon: Calculator },
         { id: 'medications', icon: Pill },
         { id: 'medSchedule', icon: Clock },
@@ -245,6 +346,10 @@ function AppShell({
       title: UI_LABELS.groups.system,
       items: [
         { id: 'outcomes', icon: BarChart3 },
+        { id: 'clinicalTimeline', icon: History },
+        { id: 'patientGoals', icon: Target },
+        { id: 'medicalCertificates', icon: FileBadge2 },
+        { id: 'feedbackSurvey', icon: Star },
         { id: 'reports', icon: FileText },
         { id: 'admin', icon: ShieldCheck },
       ],
@@ -287,36 +392,131 @@ function AppShell({
         </div>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
-        {navGroups.map((g, gi) => {
-          const visibleItems = g.items.filter(({ id }) => canView(id));
-          if (visibleItems.length === 0) return null;
+      <div className="px-3 pt-2.5 pb-1">
+        <div className="relative">
+          <Search className="w-3.5 h-3.5 skin-text-subtle absolute top-1/2 -translate-y-1/2 start-2.5 pointer-events-none" />
+          <input
+            type="text"
+            value={sidebarSearch}
+            onChange={(e) => setSidebarSearch(e.target.value)}
+            placeholder={lang === 'ar' ? 'ابحث في الشاشات...' : 'Filter screens...'}
+            className="w-full ps-8 pe-7 py-1.5 text-xs rounded-md border skin-border skin-bg-surface-alt skin-text placeholder:skin-text-subtle focus:outline-none"
+          />
+          {sidebarSearch && (
+            <button
+              type="button"
+              onClick={() => setSidebarSearch('')}
+              className="absolute top-1/2 -translate-y-1/2 end-2 skin-text-subtle hover:skin-text cursor-pointer"
+              aria-label="Clear filter"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      <nav className="flex-1 overflow-y-auto px-3 py-2 space-y-3">
+        {(() => {
+          const q = sidebarSearch.trim().toLowerCase();
+          const allFlat = navGroups.flatMap((g) => g.items);
+          const pinnedItems = pinnedScreens
+            .map((pid) => allFlat.find((it) => it.id === pid))
+            .filter((it): it is NonNullable<typeof it> => Boolean(it && canView(it.id)))
+            .filter((it) => {
+              if (!q) return true;
+              const lbl = UI_LABELS.nav[it.id];
+              return lbl.ar.toLowerCase().includes(q) || lbl.en.toLowerCase().includes(q) || it.id.toLowerCase().includes(q);
+            });
+
+          const renderRow = (id: NavSection, Icon: React.ComponentType<{ className?: string }>, keyPrefix: string) => {
+            const active = activeNav === id;
+            const isPinned = pinnedScreens.includes(id);
+            return (
+              <div
+                key={`${keyPrefix}_${id}`}
+                className={`group flex items-center rounded-md transition ${
+                  active ? 'skin-accent-bg' : 'skin-text-muted hover:skin-bg-surface-alt hover:skin-text'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => handleNavClick(id)}
+                  className="flex-1 min-w-0 flex items-center gap-2.5 px-2.5 py-2 text-xs font-medium cursor-pointer whitespace-nowrap"
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{UI_LABELS.nav[id][lang]}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => togglePin(id, e)}
+                  title={isPinned ? (lang === 'ar' ? 'إزالة من المفضلة' : 'Unpin') : (lang === 'ar' ? 'تثبيت في المفضلة' : 'Pin to favorites')}
+                  aria-label={isPinned ? 'Unpin screen' : 'Pin screen'}
+                  className={`p-1.5 me-1 rounded cursor-pointer transition shrink-0 ${
+                    isPinned
+                      ? active
+                        ? 'opacity-90'
+                        : 'skin-accent-text opacity-85 hover:opacity-100'
+                      : 'opacity-0 group-hover:opacity-60 hover:!opacity-100'
+                  }`}
+                >
+                  <Pin className={`w-3 h-3 ${isPinned ? 'fill-current' : ''}`} />
+                </button>
+              </div>
+            );
+          };
+
           return (
-            <div key={gi}>
-              <div className="px-2.5 mb-1 text-[11px] font-medium skin-text-subtle">
-                {g.title[lang]}
-              </div>
-              <div className="space-y-0.5">
-                {visibleItems.map(({ id, icon: Icon }) => {
-                  const active = activeNav === id;
-                  return (
+            <>
+              {pinnedItems.length > 0 && (
+                <div className="pb-2 border-b skin-sidebar-border">
+                  <div className="px-2.5 mb-1 flex items-center gap-1.5 text-[11px] font-semibold skin-accent-text">
+                    <Pin className="w-3 h-3 fill-current" />
+                    <span>{lang === 'ar' ? 'المفضلة المثبّتة' : 'Pinned Favorites'}</span>
+                  </div>
+                  <div className="space-y-0.5">
+                    {pinnedItems.map(({ id, icon: Icon }) => renderRow(id, Icon, 'pin'))}
+                  </div>
+                </div>
+              )}
+
+              {navGroups.map((g, gi) => {
+                const visibleItems = g.items
+                  .filter(({ id }) => canView(id))
+                  .filter(({ id }) => {
+                    if (!q) return true;
+                    const lbl = UI_LABELS.nav[id];
+                    return lbl.ar.toLowerCase().includes(q) || lbl.en.toLowerCase().includes(q) || id.toLowerCase().includes(q);
+                  });
+                if (visibleItems.length === 0) return null;
+                const isCollapsed = !q && Boolean(collapsedGroups[gi]);
+                return (
+                  <div key={gi}>
                     <button
-                      key={id}
                       type="button"
-                      onClick={() => handleNavClick(id)}
-                      className={`w-full flex items-center gap-2.5 px-2.5 py-2 text-xs font-medium rounded-md transition cursor-pointer whitespace-nowrap ${
-                        active ? 'skin-accent-bg' : 'skin-text-muted hover:skin-bg-surface-alt hover:skin-text'
-                      }`}
+                      onClick={() => toggleGroup(gi)}
+                      className="w-full px-2.5 py-1 mb-0.5 flex items-center justify-between gap-1 text-[11px] font-semibold skin-text-subtle hover:skin-text transition cursor-pointer rounded"
                     >
-                      <Icon className="w-4 h-4 shrink-0" />
-                      <span className="truncate">{UI_LABELS.nav[id][lang]}</span>
+                      <span className="flex items-center gap-1 truncate">
+                        {isCollapsed ? (
+                          <ChevronRight className={`w-3.5 h-3.5 shrink-0 ${lang === 'ar' ? 'rotate-180' : ''}`} />
+                        ) : (
+                          <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                        <span className="truncate">{g.title[lang]}</span>
+                      </span>
+                      <span className="text-[10px] font-mono-num opacity-70">{visibleItems.length}</span>
                     </button>
-                  );
-                })}
-              </div>
-            </div>
+                    {!isCollapsed && (
+                      <div className="space-y-0.5">
+                        {visibleItems.map(({ id, icon: Icon }) => renderRow(id, Icon, `g${gi}`))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </>
           );
-        })}
+        })()}
       </nav>
 
       <div className="p-3 border-t skin-sidebar-border text-xs space-y-2">
@@ -657,6 +857,51 @@ function AppShell({
           )}
           {activeNav === 'monthlyClosing' && <MonthlyClosingView lang={lang} />}
           {activeNav === 'familyMeals' && <FamilyMealsView lang={lang} />}
+          {activeNav === 'packages' && (
+            <PackagesView lang={lang} selectedPatient={selectedPatient} patients={patients} />
+          )}
+          {activeNav === 'fastingPlanner' && (
+            <FastingPlannerView lang={lang} selectedPatient={selectedPatient} />
+          )}
+          {activeNav === 'hydrationTracker' && (
+            <HydrationTrackerView lang={lang} selectedPatient={selectedPatient} />
+          )}
+          {activeNav === 'diningOut' && <DiningOutView lang={lang} />}
+          {activeNav === 'travelGuide' && (
+            <TravelGuideView lang={lang} selectedPatient={selectedPatient} />
+          )}
+          {activeNav === 'patientPortal' && (
+            <PatientPortalView lang={lang} selectedPatient={selectedPatient} />
+          )}
+          {activeNav === 'soapNotes' && (
+            <SoapNotesView lang={lang} selectedPatient={selectedPatient} patients={patients} />
+          )}
+          {activeNav === 'labSchedule' && (
+            <LabScheduleView lang={lang} selectedPatient={selectedPatient} patients={patients} />
+          )}
+          {activeNav === 'allergySwapMatrix' && <AllergySwapsView lang={lang} />}
+          {activeNav === 'shiftWorkPlanner' && (
+            <ShiftWorkPlannerView lang={lang} selectedPatient={selectedPatient} />
+          )}
+          {activeNav === 'sleepStressTracker' && (
+            <SleepStressView lang={lang} selectedPatient={selectedPatient} />
+          )}
+          {activeNav === 'recipeScaler' && <RecipeScalerView lang={lang} />}
+          {activeNav === 'clinicalTimeline' && (
+            <ClinicalTimelineView lang={lang} selectedPatient={selectedPatient} />
+          )}
+          {activeNav === 'patientGoals' && (
+            <PatientGoalsView lang={lang} selectedPatient={selectedPatient} />
+          )}
+          {activeNav === 'workoutFueling' && (
+            <WorkoutFuelingView lang={lang} selectedPatient={selectedPatient} />
+          )}
+          {activeNav === 'medicalCertificates' && (
+            <MedicalCertificatesView lang={lang} selectedPatient={selectedPatient} patients={patients} />
+          )}
+          {activeNav === 'feedbackSurvey' && (
+            <FeedbackSurveyView lang={lang} selectedPatient={selectedPatient} />
+          )}
           {activeNav === 'reports' && (
             <ReportsView lang={lang} user={user} selectedPatient={selectedPatient} />
           )}
@@ -728,6 +973,15 @@ export default function App() {
     setAuthToken(null);
     setUser(null);
   };
+
+  const portalToken =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('portal')
+      : null;
+
+  if (portalToken) {
+    return <PublicPortalPage token={portalToken} lang={lang} />;
+  }
 
   if (!user) {
     return (

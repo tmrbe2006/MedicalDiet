@@ -883,6 +883,122 @@ CREATE TABLE IF NOT EXISTS staff_commission_rates (
   UNIQUE(tenant_id, staff_name),
   FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
 );
+
+-- 51. Patient Follow-up Packages & Subscriptions
+CREATE TABLE IF NOT EXISTS patient_packages (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  patient_id TEXT NOT NULL,
+  package_name TEXT NOT NULL,
+  total_sessions INTEGER NOT NULL DEFAULT 4,
+  used_sessions INTEGER NOT NULL DEFAULT 0,
+  price REAL NOT NULL DEFAULT 0,
+  currency TEXT NOT NULL DEFAULT 'EGP',
+  start_date TEXT NOT NULL,
+  expiry_date TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','completed','expired','cancelled')),
+  notes TEXT DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+  FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_packages_tenant_patient ON patient_packages(tenant_id, patient_id);
+
+-- 52. Patient Self-Service Portal QR Tokens (Read-only, expiring)
+CREATE TABLE IF NOT EXISTS patient_portal_tokens (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  patient_id TEXT NOT NULL,
+  token TEXT NOT NULL UNIQUE,
+  expires_at TEXT NOT NULL,
+  revoked INTEGER NOT NULL DEFAULT 0,
+  created_by TEXT DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+  FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_portal_token ON patient_portal_tokens(token);
+
+-- 53. Structured SOAP Clinical Visit Notes
+CREATE TABLE IF NOT EXISTS soap_notes (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  patient_id TEXT NOT NULL,
+  visit_date TEXT NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  subjective TEXT NOT NULL DEFAULT '',
+  objective TEXT NOT NULL DEFAULT '',
+  assessment TEXT NOT NULL DEFAULT '',
+  plan TEXT NOT NULL DEFAULT '',
+  author_name TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+  FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_soap_notes_tenant_patient ON soap_notes(tenant_id, patient_id);
+
+-- 54. Recurring Lab Schedule & Reminders
+CREATE TABLE IF NOT EXISTS lab_reminders (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  patient_id TEXT NOT NULL,
+  test_name TEXT NOT NULL,
+  interval_months INTEGER NOT NULL DEFAULT 3,
+  last_done_date TEXT,
+  next_due_date TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','completed','cancelled')),
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+  FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_lab_reminders_tenant_due ON lab_reminders(tenant_id, next_due_date);
+
+-- 55. Weekly Behavioral Goals & Habit Tracker
+CREATE TABLE IF NOT EXISTS patient_goals (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  patient_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  target_label TEXT NOT NULL DEFAULT '',
+  days_done_json TEXT NOT NULL DEFAULT '[0,0,0,0,0,0,0]',
+  week_start TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+  FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_patient_goals_tenant_patient ON patient_goals(tenant_id, patient_id);
+
+-- 56. Official Medical Certificates & Letters
+CREATE TABLE IF NOT EXISTS medical_certificates (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  patient_id TEXT NOT NULL,
+  cert_type TEXT NOT NULL DEFAULT 'general',
+  recipient TEXT NOT NULL DEFAULT '',
+  issue_date TEXT NOT NULL,
+  subject TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL DEFAULT '',
+  issued_by TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+  FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_med_certs_tenant ON medical_certificates(tenant_id, patient_id);
+
+-- 57. Patient Feedback & NPS Satisfaction Surveys
+CREATE TABLE IF NOT EXISTS patient_feedback (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  patient_id TEXT,
+  rating_stars INTEGER NOT NULL DEFAULT 5 CHECK(rating_stars BETWEEN 1 AND 5),
+  nps_score INTEGER NOT NULL DEFAULT 10 CHECK(nps_score BETWEEN 0 AND 10),
+  comment TEXT NOT NULL DEFAULT '',
+  visit_date TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_feedback_tenant ON patient_feedback(tenant_id, visit_date);
 `;
 
 const LAB_CATALOG_SEED: Array<{ id: string; panel: string; en: string; ar: string; unit: string; low: number | null; high: number | null; note: string }> = [

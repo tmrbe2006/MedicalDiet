@@ -16,6 +16,15 @@ import { calculateExchangeTotals } from '../shared/exchangeSystem.ts';
 import { detectDrugNutrientInteractions } from '../shared/medications.ts';
 import { buildReverseDietPlan } from '../shared/reverseDieting.ts';
 import { buildDailyMedSchedule } from '../shared/medScheduler.ts';
+import { buildFastingSchedule } from '../shared/fastingPlanner.ts';
+import { calculateHydrationNeeds } from '../shared/hydrationEngine.ts';
+import { DINING_OUT_SWAPS } from '../shared/diningOutGuide.ts';
+import { buildTravelNutritionPlan } from '../shared/travelGuide.ts';
+import { ALLERGY_SWAPS, ALLERGEN_LABELS } from '../shared/allergySwaps.ts';
+import { buildShiftNutritionPlan } from '../shared/shiftWorkPlanner.ts';
+import { evaluateSleepAndStress } from '../shared/sleepStress.ts';
+import { scaleRecipe } from '../shared/recipeScaler.ts';
+import { buildWorkoutFuelingPlan } from '../shared/workoutFueling.ts';
 import {
   calculateNrs2002,
   calculateMust,
@@ -834,6 +843,106 @@ export function runAllScientificTests(): ScientificTestCase[] {
     equation: '1 high (thyroid) + 1 moderate (iron/calcium) alert', expected: '2 alerts (high+moderate)',
     actual: `${medSched.conflicts.length} alerts (${medSched.conflicts.map((c) => c.severity).join(',')})`,
     passed: medSched.conflicts.length === 2 && medSched.conflicts.some((c) => c.severity === 'high') && medSched.conflicts.some((c) => c.severity === 'moderate'),
+    tolerance: 'Exact',
+  });
+
+  // Hourly Fasting & Ramadan Planner
+  const ramadanPlan = buildFastingSchedule({ protocol: 'ramadan', dailyKcal: 1800, hasDiabetes: true, weightKg: 75 });
+  const ramadanKcalSum = ramadanPlan.items.reduce((s, i) => s + i.kcal, 0);
+  cases.push({
+    id: 'FST-01', category: 'Fasting', name: 'Ramadan Hourly Calorie Reconciliation & Safety Alert',
+    equation: 'Sum of meals = 1800 kcal & diabetes alert emitted', expected: '1800 kcal + alert',
+    actual: `${ramadanKcalSum} kcal / ${ramadanPlan.safetyAlerts.length} alert(s)`,
+    passed: ramadanKcalSum === 1800 && ramadanPlan.safetyAlerts.length >= 1 && ramadanPlan.items.length === 7,
+    tolerance: 'Exact',
+  });
+
+  // Hydration & Electrolyte Calculator
+  const hydNorm = calculateHydrationNeeds({ weightKg: 70, exerciseMinutes: 60, climate: 'hot' });
+  const hydCkd = calculateHydrationNeeds({ weightKg: 80, exerciseMinutes: 0, climate: 'warm', hasCkd: true });
+  cases.push({
+    id: 'HYD-01', category: 'Hydration', name: 'Hydration Scaling & CKD 1500 mL Cap',
+    equation: 'Normal hot+60m > 3000 mL, CKD capped ≤ 1500 mL', expected: '>3000 / ≤1500 mL',
+    actual: `${hydNorm.totalMl} / ${hydCkd.totalMl} mL`,
+    passed: hydNorm.totalMl > 3000 && hydCkd.totalMl <= 1500 && hydCkd.warningsAr.length >= 1,
+    tolerance: 'Exact',
+  });
+
+  // Dining-Out Swaps
+  cases.push({
+    id: 'DIN-01', category: 'DiningOut', name: 'Restaurant Swaps Lower Calories & Sodium',
+    equation: 'Every swap has smartKcal < usualKcal & smartSodium < usualSodium', expected: '6 valid swaps',
+    actual: `${DINING_OUT_SWAPS.length} swaps`,
+    passed: DINING_OUT_SWAPS.length >= 6 && DINING_OUT_SWAPS.every((s) => s.smartKcal < s.usualKcal && s.smartSodium < s.usualSodium),
+    tolerance: 'Exact',
+  });
+
+  // Travel Nutrition Plan
+  const trv = buildTravelNutritionPlan({ days: 5, mode: 'flight', dailyKcal: 1800, timezoneShiftHours: 6, weightKg: 70 });
+  cases.push({
+    id: 'TRV-01', category: 'Travel', name: 'Travel Kit & Major Timezone Warning',
+    equation: '6 snacks, flight hydration > 2800 mL, major shift warning', expected: 'Valid kit',
+    actual: `${trv.portableSnacks.length} snacks / ${trv.hydrationTargetMl} mL`,
+    passed: trv.portableSnacks.length === 6 && trv.hydrationTargetMl >= 2800 && trv.timezoneAdviceEn.includes('Major shift'),
+    tolerance: 'Exact',
+  });
+
+  // Allergy Swap Matrix
+  const coveredGroups = new Set(ALLERGY_SWAPS.map((s) => s.allergen));
+  cases.push({
+    id: 'ALG-01', category: 'Allergy', name: 'Allergy Matrix Covers All 6 Allergen Groups',
+    equation: 'All 6 allergen groups covered (≥12 swaps)', expected: '6 groups',
+    actual: `${coveredGroups.size} groups / ${ALLERGY_SWAPS.length} swaps`,
+    passed: coveredGroups.size === Object.keys(ALLERGEN_LABELS).length && ALLERGY_SWAPS.length >= 12,
+    tolerance: 'Exact',
+  });
+
+  // Shift-Work Planner
+  const nightPlan = buildShiftNutritionPlan({ pattern: 'night', dailyKcal: 2000, weightKg: 75 });
+  const nightKcal = nightPlan.entries.reduce((s, e) => s + e.kcal, 0);
+  cases.push({
+    id: 'SHF-01', category: 'ShiftWork', name: 'Night-Shift Calorie Reconciliation & Cutoff',
+    equation: 'Sum of meals = 2000 kcal, cutoff = 02:00', expected: '2000 kcal / 02:00',
+    actual: `${nightKcal} kcal / ${nightPlan.caffeineCutoff}`,
+    passed: nightKcal === 2000 && nightPlan.caffeineCutoff === '02:00',
+    tolerance: 'Exact',
+  });
+
+  // Sleep & PSS-4 Stress Scoring
+  const slpHigh = evaluateSleepAndStress({
+    sleepHours: 5, sleepQuality1To5: 2, wakeUpsPerNight: 3,
+    pssQ1UnableControl: 4, pssQ2ConfidentHandle: 0, pssQ3ThingsGoingWay: 0, pssQ4DifficultiesPiling: 4,
+  });
+  cases.push({
+    id: 'SLP-01', category: 'SleepStress', name: 'PSS-4 Reverse Scoring & High-Stress Detection',
+    equation: 'Worst case PSS-4 = 16 (high), sleepScore < 50', expected: '16 (high) / <50',
+    actual: `${slpHigh.pss4Score} (${slpHigh.stressLevel}) / ${slpHigh.sleepScore}`,
+    passed: slpHigh.pss4Score === 16 && slpHigh.stressLevel === 'high' && slpHigh.sleepScore < 50,
+    tolerance: 'Exact',
+  });
+
+  // Recipe Scaler
+  const scaledRec = scaleRecipe(
+    [{ id: '1', name: 'Oats', amount: 100, unit: 'g', kcal: 400, protein: 12, carbs: 68, fat: 8 }],
+    2,
+    5,
+  );
+  cases.push({
+    id: 'RCP-01', category: 'RecipeScaler', name: 'Proportional Scaling 2 → 5 Servings',
+    equation: 'Factor=2.5, scaledAmount=250g, kcal/serv=200', expected: '250g / 200 kcal',
+    actual: `${scaledRec.scaledIngredients[0].scaledAmount}g / ${scaledRec.kcalPerServing} kcal`,
+    passed: scaledRec.factor === 2.5 && scaledRec.scaledIngredients[0].scaledAmount === 250 && scaledRec.kcalPerServing === 200,
+    tolerance: 'Exact',
+  });
+
+  // Workout Fueling Planner
+  const wkfEndur = buildWorkoutFuelingPlan({ weightKg: 70, durationMinutes: 90, intensity: 'high' });
+  const wkfShort = buildWorkoutFuelingPlan({ weightKg: 70, durationMinutes: 40, intensity: 'light' });
+  cases.push({
+    id: 'WKF-01', category: 'WorkoutFueling', name: 'Intra-Workout Carbs Triggered for Endurance',
+    equation: '90m high > 0g intra carbs; 40m light = 0g intra carbs', expected: '>0g / 0g',
+    actual: `${wkfEndur.windows[1].carbsG}g / ${wkfShort.windows[1].carbsG}g`,
+    passed: wkfEndur.windows[1].carbsG > 0 && wkfShort.windows[1].carbsG === 0 && wkfEndur.totalFluidMl > wkfShort.totalFluidMl,
     tolerance: 'Exact',
   });
 
