@@ -383,9 +383,12 @@ function AppShell({
   const sidebarContent = (
     <div className="flex flex-col h-full">
       <div className="px-4 py-4 border-b skin-sidebar-border flex items-center gap-2.5">
-        {clinic.logoDataUrl && (
-          <img src={clinic.logoDataUrl} alt="" className="w-8 h-8 rounded object-contain bg-white border skin-border shrink-0" />
-        )}
+        <img
+          src={clinic.logoDataUrl || '/app-icon.jpg'}
+          alt="Medical Diet Calculator Pro"
+          referrerPolicy="no-referrer"
+          className="w-9 h-9 rounded-lg object-cover border skin-border shrink-0 shadow-sm"
+        />
         <div className="min-w-0">
           <div className="text-sm font-bold skin-text whitespace-nowrap truncate">Medical Diet Calc Pro</div>
           <div className="text-[11px] skin-text-subtle truncate mt-0.5">{clinic.clinicName || user.tenantName}</div>

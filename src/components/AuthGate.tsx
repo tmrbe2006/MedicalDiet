@@ -91,8 +91,14 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   return (
     <div className="min-h-screen skin-bg-canvas flex flex-col">
       <div className="flex items-center justify-between px-6 py-4 border-b skin-border skin-bg-surface">
-        <div className="text-base font-semibold skin-text whitespace-nowrap">
-          Medical Diet Calculator Professional
+        <div className="flex items-center gap-2.5 text-base font-semibold skin-text whitespace-nowrap">
+          <img
+            src="/app-icon.jpg"
+            alt="Medical Diet Calculator Pro"
+            referrerPolicy="no-referrer"
+            className="w-8 h-8 rounded-lg object-cover border skin-border shrink-0 shadow-sm"
+          />
+          <span>Medical Diet Calculator Professional</span>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -117,6 +123,12 @@ export const AuthGate: React.FC<AuthGateProps> = ({
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 max-w-6xl w-full mx-auto items-center gap-10 p-6 lg:p-10">
         {/* Left Clinical Product Overview */}
         <div className="lg:col-span-6 space-y-6">
+          <img
+            src="/app-icon.jpg"
+            alt="Medical Diet Calculator Professional"
+            referrerPolicy="no-referrer"
+            className="w-20 h-20 rounded-2xl object-cover shadow-md border skin-border"
+          />
           <h1 className="text-3xl lg:text-4xl font-bold leading-tight skin-text" style={{ textWrap: 'balance' }}>
             {lang === 'ar'
               ? 'نظام التغذية العلاجية المتقدم للعيادات والمستشفيات'
