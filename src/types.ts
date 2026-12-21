@@ -58,6 +58,7 @@ export type NavSection =
   | 'workoutFueling'
   | 'medicalCertificates'
   | 'feedbackSurvey'
+  | 'userManual'
   | 'reports'
   | 'admin';
 

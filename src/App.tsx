@@ -71,6 +71,7 @@ import {
   ChevronDown,
   ChevronRight,
   Pin,
+  BookOpenCheck,
 } from 'lucide-react';
 import { UI_LABELS, type Lang } from '../shared/i18n.ts';
 import { applySkinToDocument, CLINICAL_SKINS } from '../shared/skins.ts';
@@ -141,6 +142,7 @@ import { PatientGoalsView } from './components/PatientGoalsView.tsx';
 import { WorkoutFuelingView } from './components/WorkoutFuelingView.tsx';
 import { MedicalCertificatesView } from './components/MedicalCertificatesView.tsx';
 import { FeedbackSurveyView } from './components/FeedbackSurveyView.tsx';
+import { UserManualView } from './components/UserManualView.tsx';
 
 function AppShell({
   lang,
@@ -277,6 +279,7 @@ function AppShell({
         { id: 'patients', icon: Users },
         { id: 'patientTransfer', icon: FileJson },
         { id: 'patientPortal', icon: QrCode },
+        { id: 'userManual', icon: BookOpenCheck },
       ],
     },
     {
@@ -611,6 +614,15 @@ function AppShell({
             </select>
 
             {/* Global Print & Export PDF buttons (present on EVERY screen) */}
+            <button
+              type="button"
+              onClick={() => handleNavClick('userManual')}
+              title={lang === 'ar' ? 'دليل الاستخدام وأمثلة الحالات' : 'User Manual & Clinical Cases'}
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md border skin-border skin-bg-surface skin-text hover:opacity-80 cursor-pointer whitespace-nowrap"
+            >
+              <BookOpenCheck className="w-3.5 h-3.5 skin-accent-text" />
+              <span className="hidden lg:inline">{lang === 'ar' ? 'دليل الاستخدام' : 'Manual'}</span>
+            </button>
             {canPrintHere && (
               <button
                 type="button"
@@ -904,6 +916,9 @@ function AppShell({
           )}
           {activeNav === 'feedbackSurvey' && (
             <FeedbackSurveyView lang={lang} selectedPatient={selectedPatient} />
+          )}
+          {activeNav === 'userManual' && (
+            <UserManualView lang={lang} onNavigate={handleNavClick} />
           )}
           {activeNav === 'reports' && (
             <ReportsView lang={lang} user={user} selectedPatient={selectedPatient} />
