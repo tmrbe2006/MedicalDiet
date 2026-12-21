@@ -30,6 +30,27 @@ import {
   Utensils,
   Share2,
   CalendarDays,
+  CalendarClock,
+  GraduationCap,
+  Activity,
+  Calculator,
+  FileSignature,
+  BarChart3,
+  MessageCircle,
+  FilePlus2,
+  Wallet,
+  Camera,
+  BellRing,
+  Search,
+  Syringe,
+  Package,
+  NotebookPen,
+  Percent,
+  FileJson,
+  TrendingUp,
+  Clock,
+  FileSpreadsheet,
+  UsersRound,
 } from 'lucide-react';
 import { UI_LABELS, type Lang } from '../shared/i18n.ts';
 import { applySkinToDocument, CLINICAL_SKINS } from '../shared/skins.ts';
@@ -61,6 +82,27 @@ import { AdminView } from './components/AdminView.tsx';
 import { DietaryRecallView } from './components/DietaryRecallView.tsx';
 import { PatientHandoutView } from './components/PatientHandoutView.tsx';
 import { ClinicOpsView } from './components/ClinicOpsView.tsx';
+import { WeeklyPlannerView } from './components/WeeklyPlannerView.tsx';
+import { EducationHandoutsView } from './components/EducationHandoutsView.tsx';
+import { InBodyView } from './components/InBodyView.tsx';
+import { LabToolsView } from './components/LabToolsView.tsx';
+import { IntakeConsentView } from './components/IntakeConsentView.tsx';
+import { OutcomesView } from './components/OutcomesView.tsx';
+import { WhatsAppCenterView } from './components/WhatsAppCenterView.tsx';
+import { ReferralLettersView } from './components/ReferralLettersView.tsx';
+import { ClinicFinanceView } from './components/ClinicFinanceView.tsx';
+import { ProgressPhotosView } from './components/ProgressPhotosView.tsx';
+import { RecallQueueView } from './components/RecallQueueView.tsx';
+import { CommandPalette } from './components/CommandPalette.tsx';
+import { Glp1TrackerView } from './components/Glp1TrackerView.tsx';
+import { InventoryView } from './components/InventoryView.tsx';
+import { SymptomDiaryView } from './components/SymptomDiaryView.tsx';
+import { CommissionsView } from './components/CommissionsView.tsx';
+import { PatientTransferView } from './components/PatientTransferView.tsx';
+import { ReverseDietView } from './components/ReverseDietView.tsx';
+import { MedScheduleView } from './components/MedScheduleView.tsx';
+import { MonthlyClosingView } from './components/MonthlyClosingView.tsx';
+import { FamilyMealsView } from './components/FamilyMealsView.tsx';
 
 function AppShell({
   lang,
@@ -90,6 +132,18 @@ function AppShell({
 
   const [activeNav, setActiveNav] = useState<NavSection>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const [patients, setPatients] = useState<PatientRecord[]>([]);
   const [selectedPatientId, setSelectedPatientId] = useState<string>('');
@@ -116,7 +170,7 @@ function AppShell({
   // Ensure active screen stays accessible when permissions change
   useEffect(() => {
     if (!canView(activeNav)) {
-      const fallbackOrder: NavSection[] = ['dashboard', 'patients', 'anthropometry', 'energy', 'macros', 'clinicalCare', 'specialtyCalcs', 'specialTools', 'sportsPediatrics', 'wellnessPractice', 'dietaryRecall', 'patientHandout', 'clinicOps', 'foods', 'exchanges', 'protocols', 'mealPlans', 'followup', 'labs', 'medications', 'reports', 'admin'];
+      const fallbackOrder: NavSection[] = ['dashboard', 'patients', 'patientTransfer', 'anthropometry', 'inbody', 'progressPhotos', 'energy', 'macros', 'reverseDiet', 'clinicalCare', 'specialtyCalcs', 'specialTools', 'sportsPediatrics', 'wellnessPractice', 'glp1Tracker', 'dietaryRecall', 'symptomDiary', 'familyMeals', 'weeklyPlanner', 'patientHandout', 'education', 'whatsappCenter', 'clinicOps', 'clinicFinance', 'commissions', 'monthlyClosing', 'inventory', 'recallQueue', 'intakeForms', 'referrals', 'outcomes', 'foods', 'exchanges', 'protocols', 'mealPlans', 'followup', 'labs', 'labTools', 'medications', 'medSchedule', 'reports', 'admin'];
       const allowed = fallbackOrder.find((s) => canView(s));
       if (allowed && allowed !== activeNav) setActiveNav(allowed);
     }
@@ -133,12 +187,15 @@ function AppShell({
       items: [
         { id: 'dashboard', icon: LayoutDashboard },
         { id: 'patients', icon: Users },
+        { id: 'patientTransfer', icon: FileJson },
       ],
     },
     {
       title: UI_LABELS.groups.clinical,
       items: [
         { id: 'anthropometry', icon: Ruler },
+        { id: 'inbody', icon: Activity },
+        { id: 'progressPhotos', icon: Camera },
         { id: 'energy', icon: Flame },
         { id: 'macros', icon: PieChart },
         { id: 'clinicalCare', icon: HeartPulse },
@@ -146,31 +203,48 @@ function AppShell({
         { id: 'specialTools', icon: Sparkles },
         { id: 'sportsPediatrics', icon: Dumbbell },
         { id: 'wellnessPractice', icon: ShieldPlus },
+        { id: 'glp1Tracker', icon: Syringe },
+        { id: 'reverseDiet', icon: TrendingUp },
       ],
     },
     {
       title: UI_LABELS.groups.nutrition,
       items: [
         { id: 'dietaryRecall', icon: Utensils },
+        { id: 'symptomDiary', icon: NotebookPen },
+        { id: 'familyMeals', icon: UsersRound },
         { id: 'foods', icon: Database },
         { id: 'exchanges', icon: ArrowLeftRight },
         { id: 'protocols', icon: BookOpen },
         { id: 'mealPlans', icon: CalendarRange },
+        { id: 'weeklyPlanner', icon: CalendarClock },
         { id: 'patientHandout', icon: Share2 },
+        { id: 'education', icon: GraduationCap },
+        { id: 'whatsappCenter', icon: MessageCircle },
       ],
     },
     {
       title: UI_LABELS.groups.records,
       items: [
         { id: 'clinicOps', icon: CalendarDays },
+        { id: 'clinicFinance', icon: Wallet },
+        { id: 'commissions', icon: Percent },
+        { id: 'monthlyClosing', icon: FileSpreadsheet },
+        { id: 'inventory', icon: Package },
+        { id: 'recallQueue', icon: BellRing },
+        { id: 'intakeForms', icon: FileSignature },
+        { id: 'referrals', icon: FilePlus2 },
         { id: 'followup', icon: TrendingDown },
         { id: 'labs', icon: FlaskConical },
+        { id: 'labTools', icon: Calculator },
         { id: 'medications', icon: Pill },
+        { id: 'medSchedule', icon: Clock },
       ],
     },
     {
       title: UI_LABELS.groups.system,
       items: [
+        { id: 'outcomes', icon: BarChart3 },
         { id: 'reports', icon: FileText },
         { id: 'admin', icon: ShieldCheck },
       ],
@@ -306,6 +380,18 @@ function AppShell({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            {/* Global Quick Search (Ctrl+K) */}
+            <button
+              type="button"
+              onClick={() => setCmdOpen(true)}
+              className="flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-md border skin-border skin-bg-surface-alt skin-text-muted hover:skin-text cursor-pointer"
+              title="Ctrl + K"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">{lang === 'ar' ? 'بحث سريع' : 'Quick Find'}</span>
+              <kbd className="hidden md:inline text-[10px] px-1 rounded border skin-border font-mono-num">Ctrl+K</kbd>
+            </button>
+
             {/* Active Patient Context Selector */}
             <select
               value={selectedPatientId}
@@ -519,6 +605,58 @@ function AppShell({
           )}
           {activeNav === 'labs' && <LabsView lang={lang} selectedPatient={selectedPatient} />}
           {activeNav === 'medications' && <MedicationsView lang={lang} selectedPatient={selectedPatient} />}
+          {activeNav === 'weeklyPlanner' && (
+            <WeeklyPlannerView
+              lang={lang}
+              selectedPatient={selectedPatient}
+              initialKcal={sharedTargetKcal}
+            />
+          )}
+          {activeNav === 'education' && (
+            <EducationHandoutsView lang={lang} selectedPatient={selectedPatient} />
+          )}
+          {activeNav === 'inbody' && (
+            <InBodyView lang={lang} selectedPatient={selectedPatient} />
+          )}
+          {activeNav === 'labTools' && <LabToolsView lang={lang} />}
+          {activeNav === 'intakeForms' && (
+            <IntakeConsentView lang={lang} selectedPatient={selectedPatient} />
+          )}
+          {activeNav === 'outcomes' && <OutcomesView lang={lang} />}
+          {activeNav === 'whatsappCenter' && (
+            <WhatsAppCenterView lang={lang} selectedPatient={selectedPatient} />
+          )}
+          {activeNav === 'referrals' && (
+            <ReferralLettersView lang={lang} selectedPatient={selectedPatient} />
+          )}
+          {activeNav === 'clinicFinance' && <ClinicFinanceView lang={lang} />}
+          {activeNav === 'progressPhotos' && (
+            <ProgressPhotosView lang={lang} selectedPatient={selectedPatient} />
+          )}
+          {activeNav === 'recallQueue' && <RecallQueueView lang={lang} />}
+          {activeNav === 'glp1Tracker' && (
+            <Glp1TrackerView lang={lang} selectedPatient={selectedPatient} />
+          )}
+          {activeNav === 'inventory' && <InventoryView lang={lang} />}
+          {activeNav === 'symptomDiary' && (
+            <SymptomDiaryView lang={lang} selectedPatient={selectedPatient} />
+          )}
+          {activeNav === 'commissions' && <CommissionsView lang={lang} />}
+          {activeNav === 'patientTransfer' && (
+            <PatientTransferView
+              lang={lang}
+              selectedPatient={selectedPatient}
+              onPatientImported={loadPatients}
+            />
+          )}
+          {activeNav === 'reverseDiet' && (
+            <ReverseDietView lang={lang} selectedPatient={selectedPatient} />
+          )}
+          {activeNav === 'medSchedule' && (
+            <MedScheduleView lang={lang} selectedPatient={selectedPatient} />
+          )}
+          {activeNav === 'monthlyClosing' && <MonthlyClosingView lang={lang} />}
+          {activeNav === 'familyMeals' && <FamilyMealsView lang={lang} />}
           {activeNav === 'reports' && (
             <ReportsView lang={lang} user={user} selectedPatient={selectedPatient} />
           )}
@@ -544,6 +682,16 @@ function AppShell({
           )}
         </main>
       </div>
+
+      <CommandPalette
+        lang={lang}
+        open={cmdOpen}
+        onClose={() => setCmdOpen(false)}
+        patients={patients}
+        allowedScreens={navGroups.flatMap((g) => g.items.map((i) => i.id)).filter((id) => canView(id))}
+        onNavigate={handleNavClick}
+        onSelectPatient={setSelectedPatientId}
+      />
     </div>
   );
 }

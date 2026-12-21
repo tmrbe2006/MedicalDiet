@@ -1985,6 +1985,1405 @@ app.delete('/api/receipts/:id', requireAuth, (req, res) => {
   res.json({ ok: true });
 });
 
+// ---------- Phase 1: Clinical Recipes Library CRUD ----------
+const recipeSchema = z.object({
+  nameAr: z.string().trim().min(1).max(160),
+  nameEn: z.string().trim().min(1).max(160).optional().default(''),
+  mealSlot: z.enum(['breakfast', 'lunch', 'dinner', 'snack']).optional().default('lunch'),
+  servings: z.number().int().min(1).max(50).optional().default(1),
+  ingredients: z.array(z.object({
+    foodCode: z.string().max(60).optional().default(''),
+    nameAr: z.string().max(160),
+    nameEn: z.string().max(160).optional().default(''),
+    grams: z.number().min(0).max(5000),
+    kcal: z.number().min(0).max(20000),
+    protein: z.number().min(0).max(1000),
+    carbs: z.number().min(0).max(2000),
+    fat: z.number().min(0).max(1000),
+    fiber: z.number().min(0).max(500).optional().default(0),
+  })).max(60),
+  instructions: z.string().max(2000).optional().default(''),
+});
+
+app.get('/api/recipes', requireAuth, (req, res) => {
+  const rows = db.prepare(`SELECT * FROM clinical_recipes WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 300`).all(req.user!.tenantId) as Array<Record<string, unknown>>;
+  res.json(rows.map((r) => ({
+    id: String(r.id),
+    nameAr: String(r.name_ar),
+    nameEn: String(r.name_en || r.name_ar),
+    mealSlot: String(r.meal_slot),
+    servings: Number(r.servings || 1),
+    ingredients: JSON.parse(String(r.ingredients_json || '[]')),
+    kcalPerServing: Number(r.kcal_per_serving || 0),
+    proteinPerServing: Number(r.protein_per_serving || 0),
+    carbsPerServing: Number(r.carbs_per_serving || 0),
+    fatPerServing: Number(r.fat_per_serving || 0),
+    fiberPerServing: Number(r.fiber_per_serving || 0),
+    instructions: String(r.instructions || ''),
+    createdAt: String(r.created_at),
+  })));
+});
+
+app.post('/api/recipes', requireAuth, (req, res) => {
+  const parsed = recipeSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid recipe payload' });
+    return;
+  }
+  const d = parsed.data;
+  const s = Math.max(1, d.servings);
+  const tot = d.ingredients.reduce(
+    (acc, it) => ({
+      kcal: acc.kcal + it.kcal,
+      protein: acc.protein + it.protein,
+      carbs: acc.carbs + it.carbs,
+      fat: acc.fat + it.fat,
+      fiber: acc.fiber + (it.fiber || 0),
+    }),
+    { kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 },
+  );
+  const id = `rcp_food_${crypto.randomUUID().slice(0, 10)}`;
+  db.prepare(`
+    INSERT INTO clinical_recipes (id, tenant_id, name_ar, name_en, meal_slot, servings, ingredients_json, kcal_per_serving, protein_per_serving, carbs_per_serving, fat_per_serving, fiber_per_serving, instructions)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    req.user!.tenantId,
+    d.nameAr,
+    d.nameEn || d.nameAr,
+    d.mealSlot,
+    s,
+    JSON.stringify(d.ingredients),
+    Math.round((tot.kcal / s) * 10) / 10,
+    Math.round((tot.protein / s) * 10) / 10,
+    Math.round((tot.carbs / s) * 10) / 10,
+    Math.round((tot.fat / s) * 10) / 10,
+    Math.round((tot.fiber / s) * 10) / 10,
+    d.instructions,
+  );
+  writeAuditLog(req.user!.tenantId, req.user!.id, req.user!.fullName, 'CREATE', 'clinical_recipe', id, d.nameAr);
+  res.status(201).json({ id });
+});
+
+app.delete('/api/recipes/:id', requireAuth, (req, res) => {
+  db.prepare(`DELETE FROM clinical_recipes WHERE id = ? AND tenant_id = ?`).run(req.params.id, req.user!.tenantId);
+  res.json({ ok: true });
+});
+
+// ---------- Phase 1: 7-Day Rotating Weekly Meal Plans CRUD ----------
+const weeklyPlanSlotItemSchema = z.object({
+  uid: z.string().max(60),
+  nameAr: z.string().max(180),
+  nameEn: z.string().max(180).optional().default(''),
+  kcal: z.number().min(0).max(10000),
+  protein: z.number().min(0).max(500),
+  carbs: z.number().min(0).max(1000),
+  fat: z.number().min(0).max(500),
+  fiber: z.number().min(0).max(200).optional().default(0),
+});
+
+const weeklyPlanSchema = z.object({
+  patientId: z.string().nullable().optional(),
+  title: z.string().trim().min(1).max(180),
+  targetKcal: z.number().int().min(500).max(10000).optional().default(1800),
+  days: z.array(z.object({
+    dayIndex: z.number().int().min(0).max(6),
+    breakfast: z.array(weeklyPlanSlotItemSchema).max(20),
+    lunch: z.array(weeklyPlanSlotItemSchema).max(20),
+    dinner: z.array(weeklyPlanSlotItemSchema).max(20),
+    snack: z.array(weeklyPlanSlotItemSchema).max(20),
+  })).length(7),
+  notes: z.string().max(1500).optional().default(''),
+});
+
+app.get('/api/weekly-plans', requireAuth, (req, res) => {
+  const patientId = typeof req.query.patientId === 'string' && req.query.patientId ? req.query.patientId : null;
+  const rows = patientId
+    ? db.prepare(`SELECT wp.*, p.full_name as patient_name FROM weekly_meal_plans wp LEFT JOIN patients p ON p.id = wp.patient_id WHERE wp.tenant_id = ? AND wp.patient_id = ? ORDER BY wp.created_at DESC LIMIT 50`).all(req.user!.tenantId, patientId)
+    : db.prepare(`SELECT wp.*, p.full_name as patient_name FROM weekly_meal_plans wp LEFT JOIN patients p ON p.id = wp.patient_id WHERE wp.tenant_id = ? ORDER BY wp.created_at DESC LIMIT 100`).all(req.user!.tenantId);
+  res.json((rows as Array<Record<string, unknown>>).map((r) => ({
+    id: String(r.id),
+    patientId: r.patient_id ? String(r.patient_id) : null,
+    patientName: r.patient_name ? String(r.patient_name) : null,
+    title: String(r.title),
+    targetKcal: Number(r.target_kcal || 1800),
+    days: JSON.parse(String(r.days_json || '[]')),
+    notes: String(r.notes || ''),
+    createdBy: String(r.created_by || ''),
+    createdAt: String(r.created_at),
+  })));
+});
+
+app.post('/api/weekly-plans', requireAuth, (req, res) => {
+  const parsed = weeklyPlanSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid weekly plan payload' });
+    return;
+  }
+  const d = parsed.data;
+  if (d.patientId) {
+    const pt = db.prepare(`SELECT id FROM patients WHERE id = ? AND tenant_id = ?`).get(d.patientId, req.user!.tenantId);
+    if (!pt) {
+      res.status(404).json({ error: 'Patient not found' });
+      return;
+    }
+  }
+  const id = `wmp_${crypto.randomUUID().slice(0, 10)}`;
+  db.prepare(`
+    INSERT INTO weekly_meal_plans (id, tenant_id, patient_id, title, target_kcal, days_json, notes, created_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(id, req.user!.tenantId, d.patientId ?? null, d.title, d.targetKcal, JSON.stringify(d.days), d.notes, req.user!.fullName);
+  writeAuditLog(req.user!.tenantId, req.user!.id, req.user!.fullName, 'CREATE', 'weekly_meal_plan', id, d.title);
+  res.status(201).json({ id });
+});
+
+app.delete('/api/weekly-plans/:id', requireAuth, (req, res) => {
+  db.prepare(`DELETE FROM weekly_meal_plans WHERE id = ? AND tenant_id = ?`).run(req.params.id, req.user!.tenantId);
+  res.json({ ok: true });
+});
+
+// ---------- Phase 3: Clinic Operations & Finance Alerts ----------
+app.get('/api/clinic-alerts', requireAuth, (req, res) => {
+  const tenantId = req.user!.tenantId;
+  const now = new Date();
+  const todayStr = now.toISOString().slice(0, 10);
+  const tomorrow = new Date(now.getTime() + 86400000);
+  const tomorrowStr = tomorrow.toISOString().slice(0, 10);
+  const monthPrefix = todayStr.slice(0, 7);
+
+  const todayAppointments = db.prepare(`
+    SELECT a.id, a.appt_date, a.appt_time, a.visit_type, a.status, p.full_name as patient_name
+    FROM clinic_appointments a
+    JOIN patients p ON p.id = a.patient_id
+    WHERE a.tenant_id = ? AND a.appt_date = ? AND a.status != 'cancelled'
+    ORDER BY a.appt_time ASC
+    LIMIT 20
+  `).all(tenantId, todayStr) as Array<Record<string, unknown>>;
+
+  const tomorrowAppointments = db.prepare(`
+    SELECT a.id, a.appt_date, a.appt_time, a.visit_type, a.status, p.full_name as patient_name
+    FROM clinic_appointments a
+    JOIN patients p ON p.id = a.patient_id
+    WHERE a.tenant_id = ? AND a.appt_date = ? AND a.status != 'cancelled'
+    ORDER BY a.appt_time ASC
+    LIMIT 20
+  `).all(tenantId, tomorrowStr) as Array<Record<string, unknown>>;
+
+  const lowPackages = db.prepare(`
+    SELECT pk.id, pk.package_name, pk.total_sessions, pk.used_sessions,
+           (pk.total_sessions - pk.used_sessions) as remaining_sessions,
+           pk.expiry_date, p.full_name as patient_name
+    FROM patient_packages pk
+    JOIN patients p ON p.id = pk.patient_id
+    WHERE pk.tenant_id = ? AND pk.status = 'active' AND (pk.total_sessions - pk.used_sessions) <= 2
+    ORDER BY remaining_sessions ASC
+    LIMIT 20
+  `).all(tenantId) as Array<Record<string, unknown>>;
+
+  const revRow = db.prepare(`
+    SELECT COALESCE(SUM(amount), 0) as total, COUNT(*) as count
+    FROM clinic_receipts
+    WHERE tenant_id = ? AND substr(issued_date, 1, 7) = ?
+  `).get(tenantId, monthPrefix) as { total: number; count: number };
+
+  const revByCurr = db.prepare(`
+    SELECT currency, COALESCE(SUM(amount), 0) as total
+    FROM clinic_receipts
+    WHERE tenant_id = ? AND substr(issued_date, 1, 7) = ?
+    GROUP BY currency
+  `).all(tenantId, monthPrefix) as Array<{ currency: string; total: number }>;
+
+  const unpaidPackages = db.prepare(`
+    SELECT pk.id, pk.package_name, pk.price, pk.currency, p.full_name as patient_name,
+           COALESCE((SELECT SUM(r.amount) FROM clinic_receipts r WHERE r.package_id = pk.id AND r.tenant_id = pk.tenant_id), 0) as paid_amount
+    FROM patient_packages pk
+    JOIN patients p ON p.id = pk.patient_id
+    WHERE pk.tenant_id = ? AND pk.price > 0
+  `).all(tenantId) as Array<{ id: string; package_name: string; price: number; currency: string; patient_name: string; paid_amount: number }>;
+
+  const unpaidList = unpaidPackages
+    .map((p) => ({
+      id: p.id,
+      packageName: p.package_name,
+      patientName: p.patient_name,
+      currency: p.currency,
+      price: Number(p.price),
+      paidAmount: Number(p.paid_amount),
+      balanceDue: Math.round((Number(p.price) - Number(p.paid_amount)) * 100) / 100,
+    }))
+    .filter((p) => p.balanceDue > 0.01);
+
+  const totalUnpaidBalance = Math.round(unpaidList.reduce((s, p) => s + p.balanceDue, 0) * 100) / 100;
+
+  res.json({
+    todayDate: todayStr,
+    tomorrowDate: tomorrowStr,
+    month: monthPrefix,
+    todayAppointments,
+    tomorrowAppointments,
+    lowPackages,
+    monthlyRevenue: Math.round(Number(revRow?.total || 0) * 100) / 100,
+    monthlyReceiptsCount: Number(revRow?.count || 0),
+    revenueByCurrency: revByCurr,
+    unpaidPackages: unpaidList.slice(0, 15),
+    unpaidPackagesCount: unpaidList.length,
+    totalUnpaidBalance,
+  });
+});
+
+// ---------- Phase 4: Detailed InBody / Body Composition Scans ----------
+const inbodySchema = z.object({
+  patientId: z.string().min(1),
+  scanDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  weightKg: z.number().min(1).max(400),
+  smmKg: z.number().min(0).max(200).nullable().optional(),
+  bodyFatKg: z.number().min(0).max(250).nullable().optional(),
+  bodyFatPct: z.number().min(0).max(80).nullable().optional(),
+  visceralFatLevel: z.number().min(0).max(30).nullable().optional(),
+  tbwL: z.number().min(0).max(150).nullable().optional(),
+  ecwL: z.number().min(0).max(100).nullable().optional(),
+  icwL: z.number().min(0).max(100).nullable().optional(),
+  bmrKcal: z.number().min(0).max(8000).nullable().optional(),
+  phaseAngle: z.number().min(0).max(20).nullable().optional(),
+  notes: z.string().max(1500).optional().default(''),
+});
+
+app.get('/api/inbody/:patientId', requireAuth, (req, res) => {
+  const rows = db.prepare(`
+    SELECT * FROM inbody_measurements
+    WHERE tenant_id = ? AND patient_id = ?
+    ORDER BY scan_date ASC, created_at ASC
+  `).all(req.user!.tenantId, req.params.patientId);
+  res.json(rows);
+});
+
+app.post('/api/inbody', requireAuth, (req, res) => {
+  const parsed = inbodySchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid InBody payload' });
+    return;
+  }
+  const d = parsed.data;
+  const pt = db.prepare(`SELECT id FROM patients WHERE id = ? AND tenant_id = ?`).get(d.patientId, req.user!.tenantId);
+  if (!pt) {
+    res.status(404).json({ error: 'Patient not found' });
+    return;
+  }
+  const id = `inb_${crypto.randomUUID().slice(0, 10)}`;
+  db.prepare(`
+    INSERT INTO inbody_measurements (id, tenant_id, patient_id, scan_date, weight_kg, smm_kg, body_fat_kg, body_fat_pct, visceral_fat_level, tbw_l, ecw_l, icw_l, bmr_kcal, phase_angle, notes)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    req.user!.tenantId,
+    d.patientId,
+    d.scanDate || new Date().toISOString().slice(0, 10),
+    d.weightKg,
+    d.smmKg ?? null,
+    d.bodyFatKg ?? null,
+    d.bodyFatPct ?? null,
+    d.visceralFatLevel ?? null,
+    d.tbwL ?? null,
+    d.ecwL ?? null,
+    d.icwL ?? null,
+    d.bmrKcal ?? null,
+    d.phaseAngle ?? null,
+    d.notes,
+  );
+  writeAuditLog(req.user!.tenantId, req.user!.id, req.user!.fullName, 'CREATE', 'inbody_scan', id, `${d.patientId}:${d.weightKg}kg`);
+  res.status(201).json({ id });
+});
+
+app.delete('/api/inbody/:id', requireAuth, (req, res) => {
+  db.prepare(`DELETE FROM inbody_measurements WHERE id = ? AND tenant_id = ?`).run(req.params.id, req.user!.tenantId);
+  res.json({ ok: true });
+});
+
+// ---------- Phase 6: Pre-Visit Intake & Informed Consent Forms ----------
+const intakeFormSchema = z.object({
+  patientId: z.string().min(1),
+  formDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  chiefGoal: z.string().max(1000).optional().default(''),
+  mealPattern: z.string().max(1000).optional().default(''),
+  waterLiters: z.number().min(0).max(15).optional().default(2),
+  sleepHours: z.number().min(0).max(24).optional().default(7),
+  stressLevel: z.number().int().min(1).max(10).optional().default(5),
+  exerciseDays: z.number().int().min(0).max(7).optional().default(2),
+  digestiveIssues: z.string().max(1000).optional().default(''),
+  consentAgreed: z.boolean().optional().default(true),
+  signerName: z.string().max(200).optional().default(''),
+  guardianName: z.string().max(200).optional().default(''),
+  notes: z.string().max(1500).optional().default(''),
+});
+
+app.get('/api/intake-forms/:patientId', requireAuth, (req, res) => {
+  const rows = db.prepare(`
+    SELECT * FROM intake_consent_forms
+    WHERE tenant_id = ? AND patient_id = ?
+    ORDER BY form_date DESC, created_at DESC
+  `).all(req.user!.tenantId, req.params.patientId);
+  res.json(rows);
+});
+
+app.post('/api/intake-forms', requireAuth, (req, res) => {
+  const parsed = intakeFormSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid intake form payload' });
+    return;
+  }
+  const d = parsed.data;
+  const pt = db.prepare(`SELECT id FROM patients WHERE id = ? AND tenant_id = ?`).get(d.patientId, req.user!.tenantId);
+  if (!pt) {
+    res.status(404).json({ error: 'Patient not found' });
+    return;
+  }
+  const id = `intk_${crypto.randomUUID().slice(0, 10)}`;
+  db.prepare(`
+    INSERT INTO intake_consent_forms (id, tenant_id, patient_id, form_date, chief_goal, meal_pattern, water_liters, sleep_hours, stress_level, exercise_days, digestive_issues, consent_agreed, signer_name, guardian_name, notes, created_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    req.user!.tenantId,
+    d.patientId,
+    d.formDate || new Date().toISOString().slice(0, 10),
+    d.chiefGoal,
+    d.mealPattern,
+    d.waterLiters,
+    d.sleepHours,
+    d.stressLevel,
+    d.exerciseDays,
+    d.digestiveIssues,
+    d.consentAgreed ? 1 : 0,
+    d.signerName,
+    d.guardianName,
+    d.notes,
+    req.user!.fullName,
+  );
+  writeAuditLog(req.user!.tenantId, req.user!.id, req.user!.fullName, 'CREATE', 'intake_form', id, d.patientId);
+  res.status(201).json({ id });
+});
+
+app.delete('/api/intake-forms/:id', requireAuth, (req, res) => {
+  db.prepare(`DELETE FROM intake_consent_forms WHERE id = ? AND tenant_id = ?`).run(req.params.id, req.user!.tenantId);
+  res.json({ ok: true });
+});
+
+// ---------- Phase 7: Clinical Outcomes Analytics ----------
+app.get('/api/outcomes', requireAuth, (req, res) => {
+  const tenantId = req.user!.tenantId;
+
+  const patients = db.prepare(`
+    SELECT id, full_name, current_weight_kg, target_weight_kg, current_diseases, status
+    FROM patients WHERE tenant_id = ?
+  `).all(tenantId) as Array<{ id: string; full_name: string; current_weight_kg: number; target_weight_kg: number | null; current_diseases: string; status: string }>;
+
+  const visits = db.prepare(`
+    SELECT patient_id, visit_date, weight_kg, compliance_pct
+    FROM patient_visits
+    WHERE tenant_id = ?
+    ORDER BY visit_date ASC, created_at ASC
+  `).all(tenantId) as Array<{ patient_id: string; visit_date: string; weight_kg: number; compliance_pct: number | null }>;
+
+  const visitsByPt = new Map<string, typeof visits>();
+  let complianceSum = 0;
+  let complianceCount = 0;
+  for (const v of visits) {
+    const arr = visitsByPt.get(v.patient_id) || [];
+    arr.push(v);
+    visitsByPt.set(v.patient_id, arr);
+    if (v.compliance_pct != null && Number.isFinite(Number(v.compliance_pct))) {
+      complianceSum += Number(v.compliance_pct);
+      complianceCount++;
+    }
+  }
+
+  let trackedCount = 0;
+  let totalLossKg = 0;
+  let totalTwlPct = 0;
+  let achieved5Pct = 0;
+  let achieved10Pct = 0;
+  const distribution = {
+    lossGe10: 0,
+    loss5To10: 0,
+    loss0To5: 0,
+    gainedOrSame: 0,
+  };
+
+  const topImprovers: Array<{ patientId: string; fullName: string; startKg: number; latestKg: number; deltaKg: number; twlPct: number }> = [];
+
+  for (const p of patients) {
+    const pv = visitsByPt.get(p.id) || [];
+    if (pv.length >= 2) {
+      const startKg = Number(pv[0].weight_kg);
+      const latestKg = Number(pv[pv.length - 1].weight_kg);
+      if (startKg > 0) {
+        const lossKg = startKg - latestKg;
+        const twlPct = (lossKg / startKg) * 100;
+        trackedCount++;
+        totalLossKg += lossKg;
+        totalTwlPct += twlPct;
+        if (twlPct >= 5) achieved5Pct++;
+        if (twlPct >= 10) achieved10Pct++;
+        if (twlPct >= 10) distribution.lossGe10++;
+        else if (twlPct >= 5) distribution.loss5To10++;
+        else if (twlPct > 0.2) distribution.loss0To5++;
+        else distribution.gainedOrSame++;
+        topImprovers.push({
+          patientId: p.id,
+          fullName: p.full_name,
+          startKg: Math.round(startKg * 10) / 10,
+          latestKg: Math.round(latestKg * 10) / 10,
+          deltaKg: Math.round((latestKg - startKg) * 10) / 10,
+          twlPct: Math.round(twlPct * 10) / 10,
+        });
+      }
+    }
+  }
+  topImprovers.sort((a, b) => b.twlPct - a.twlPct);
+
+  // Lab improvements (HbA1c and LDL)
+  const labs = db.prepare(`
+    SELECT patient_id, test_name, test_date, value
+    FROM laboratory_results
+    WHERE tenant_id = ?
+    ORDER BY test_date ASC, created_at ASC
+  `).all(tenantId) as Array<{ patient_id: string; test_name: string; test_date: string; value: number }>;
+
+  const labsByKey = new Map<string, number[]>();
+  for (const l of labs) {
+    const name = l.test_name.toLowerCase();
+    let bucket: string | null = null;
+    if (name.includes('hba1c') || name.includes('التراكمي') || name.includes('a1c')) bucket = 'hba1c';
+    else if (name.includes('ldl')) bucket = 'ldl';
+    if (!bucket) continue;
+    const key = `${l.patient_id}::${bucket}`;
+    const arr = labsByKey.get(key) || [];
+    arr.push(Number(l.value));
+    labsByKey.set(key, arr);
+  }
+
+  let hba1cTracked = 0;
+  let hba1cImproved = 0;
+  let hba1cDeltaSum = 0;
+  let ldlTracked = 0;
+  let ldlImproved = 0;
+  let ldlDeltaSum = 0;
+
+  for (const [key, vals] of labsByKey.entries()) {
+    if (vals.length < 2) continue;
+    const delta = vals[vals.length - 1] - vals[0];
+    if (key.endsWith('::hba1c')) {
+      hba1cTracked++;
+      hba1cDeltaSum += delta;
+      if (delta < 0) hba1cImproved++;
+    } else if (key.endsWith('::ldl')) {
+      ldlTracked++;
+      ldlDeltaSum += delta;
+      if (delta < 0) ldlImproved++;
+    }
+  }
+
+  // Package completion rate
+  const pkgs = db.prepare(`
+    SELECT total_sessions, used_sessions, status FROM patient_packages WHERE tenant_id = ?
+  `).all(tenantId) as Array<{ total_sessions: number; used_sessions: number; status: string }>;
+  const totalSessions = pkgs.reduce((s, pk) => s + Number(pk.total_sessions || 0), 0);
+  const usedSessions = pkgs.reduce((s, pk) => s + Number(pk.used_sessions || 0), 0);
+  const packageCompletionRate = totalSessions > 0 ? Math.round((usedSessions / totalSessions) * 100) : 0;
+
+  // Top clinical conditions
+  const condCounts = new Map<string, number>();
+  for (const p of patients) {
+    const raw = (p.current_diseases || '').trim();
+    if (!raw) continue;
+    for (const part of raw.split(/[,;،\n]+/)) {
+      const clean = part.trim();
+      if (!clean || clean.length < 2) continue;
+      condCounts.set(clean, (condCounts.get(clean) || 0) + 1);
+    }
+  }
+  const topConditions = Array.from(condCounts.entries())
+    .map(([condition, count]) => ({ condition, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 8);
+
+  res.json({
+    totalPatients: patients.length,
+    activePatients: patients.filter((p) => p.status === 'active').length,
+    trackedWeightPatients: trackedCount,
+    avgWeightLossKg: trackedCount > 0 ? Math.round((totalLossKg / trackedCount) * 10) / 10 : 0,
+    avgTwlPct: trackedCount > 0 ? Math.round((totalTwlPct / trackedCount) * 10) / 10 : 0,
+    pctAchieved5Loss: trackedCount > 0 ? Math.round((achieved5Pct / trackedCount) * 100) : 0,
+    pctAchieved10Loss: trackedCount > 0 ? Math.round((achieved10Pct / trackedCount) * 100) : 0,
+    achieved5Count: achieved5Pct,
+    weightDistribution: distribution,
+    avgCompliancePct: complianceCount > 0 ? Math.round(complianceSum / complianceCount) : 0,
+    hba1cTracked,
+    hba1cImproved,
+    avgHba1cDelta: hba1cTracked > 0 ? Math.round((hba1cDeltaSum / hba1cTracked) * 100) / 100 : 0,
+    ldlTracked,
+    ldlImproved,
+    avgLdlDelta: ldlTracked > 0 ? Math.round((ldlDeltaSum / ldlTracked) * 10) / 10 : 0,
+    packageCount: pkgs.length,
+    packageCompletionRate,
+    topConditions,
+    topImprovers: topImprovers.slice(0, 6),
+  });
+});
+
+// ---------- Phase 3: Physician Referral Letters CRUD ----------
+const referralSchema = z.object({
+  patientId: z.string().min(1),
+  letterDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  specialtyAr: z.string().trim().min(1).max(120),
+  specialtyEn: z.string().trim().max(120).optional().default(''),
+  doctorName: z.string().max(160).optional().default(''),
+  urgency: z.enum(['routine', 'soon', 'urgent']).optional().default('routine'),
+  reason: z.string().max(1500).optional().default(''),
+  summaryNotes: z.string().max(2500).optional().default(''),
+});
+
+app.get('/api/referrals/:patientId', requireAuth, (req, res) => {
+  const rows = db.prepare(`
+    SELECT * FROM referral_letters
+    WHERE tenant_id = ? AND patient_id = ?
+    ORDER BY letter_date DESC, created_at DESC
+  `).all(req.user!.tenantId, req.params.patientId);
+  res.json(rows);
+});
+
+app.post('/api/referrals', requireAuth, (req, res) => {
+  const parsed = referralSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid referral payload' });
+    return;
+  }
+  const d = parsed.data;
+  const pt = db.prepare(`SELECT id FROM patients WHERE id = ? AND tenant_id = ?`).get(d.patientId, req.user!.tenantId);
+  if (!pt) {
+    res.status(404).json({ error: 'Patient not found' });
+    return;
+  }
+  const id = `ref_${crypto.randomUUID().slice(0, 10)}`;
+  db.prepare(`
+    INSERT INTO referral_letters (id, tenant_id, patient_id, letter_date, specialty_ar, specialty_en, doctor_name, urgency, reason, summary_notes, created_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    req.user!.tenantId,
+    d.patientId,
+    d.letterDate || new Date().toISOString().slice(0, 10),
+    d.specialtyAr,
+    d.specialtyEn || d.specialtyAr,
+    d.doctorName,
+    d.urgency,
+    d.reason,
+    d.summaryNotes,
+    req.user!.fullName,
+  );
+  writeAuditLog(req.user!.tenantId, req.user!.id, req.user!.fullName, 'CREATE', 'referral_letter', id, d.patientId);
+  res.status(201).json({ id });
+});
+
+app.delete('/api/referrals/:id', requireAuth, (req, res) => {
+  db.prepare(`DELETE FROM referral_letters WHERE id = ? AND tenant_id = ?`).run(req.params.id, req.user!.tenantId);
+  res.json({ ok: true });
+});
+
+// ---------- Phase 4: Clinic Expenses & Net Profit Ledger ----------
+const expenseSchema = z.object({
+  expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  category: z.enum(['rent', 'salaries', 'supplies', 'utilities', 'marketing', 'equipment', 'other']).optional().default('other'),
+  title: z.string().trim().min(1).max(200),
+  amount: z.number().positive().max(10000000),
+  currency: z.string().trim().min(2).max(10).optional().default('EGP'),
+  notes: z.string().max(1000).optional().default(''),
+});
+
+app.get('/api/expenses', requireAuth, (req, res) => {
+  const rows = db.prepare(`
+    SELECT * FROM clinic_expenses
+    WHERE tenant_id = ?
+    ORDER BY expense_date DESC, created_at DESC
+    LIMIT 300
+  `).all(req.user!.tenantId);
+  res.json(rows);
+});
+
+app.post('/api/expenses', requireAuth, (req, res) => {
+  const parsed = expenseSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid expense payload' });
+    return;
+  }
+  const d = parsed.data;
+  const id = `exp_${crypto.randomUUID().slice(0, 10)}`;
+  db.prepare(`
+    INSERT INTO clinic_expenses (id, tenant_id, expense_date, category, title, amount, currency, notes, created_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    req.user!.tenantId,
+    d.expenseDate || new Date().toISOString().slice(0, 10),
+    d.category,
+    d.title,
+    d.amount,
+    d.currency,
+    d.notes,
+    req.user!.fullName,
+  );
+  writeAuditLog(req.user!.tenantId, req.user!.id, req.user!.fullName, 'CREATE', 'clinic_expense', id, `${d.title}:${d.amount}`);
+  res.status(201).json({ id });
+});
+
+app.delete('/api/expenses/:id', requireAuth, (req, res) => {
+  db.prepare(`DELETE FROM clinic_expenses WHERE id = ? AND tenant_id = ?`).run(req.params.id, req.user!.tenantId);
+  res.json({ ok: true });
+});
+
+app.get('/api/finance/summary', requireAuth, (req, res) => {
+  const tenantId = req.user!.tenantId;
+  const month = typeof req.query.month === 'string' && /^\d{4}-\d{2}$/.test(req.query.month)
+    ? req.query.month
+    : new Date().toISOString().slice(0, 7);
+
+  const revRows = db.prepare(`
+    SELECT currency, COALESCE(SUM(amount), 0) as total
+    FROM clinic_receipts
+    WHERE tenant_id = ? AND substr(issued_date, 1, 7) = ?
+    GROUP BY currency
+  `).all(tenantId, month) as Array<{ currency: string; total: number }>;
+
+  const expRows = db.prepare(`
+    SELECT currency, COALESCE(SUM(amount), 0) as total
+    FROM clinic_expenses
+    WHERE tenant_id = ? AND substr(expense_date, 1, 7) = ?
+    GROUP BY currency
+  `).all(tenantId, month) as Array<{ currency: string; total: number }>;
+
+  const expByCat = db.prepare(`
+    SELECT category, COALESCE(SUM(amount), 0) as total
+    FROM clinic_expenses
+    WHERE tenant_id = ? AND substr(expense_date, 1, 7) = ?
+    GROUP BY category
+    ORDER BY total DESC
+  `).all(tenantId, month) as Array<{ category: string; total: number }>;
+
+  // 6-month trend
+  const monthlyTrend: Array<{ month: string; revenue: number; expenses: number; profit: number }> = [];
+  const now = new Date();
+  for (let i = 5; i >= 0; i--) {
+    const dt = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const mStr = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+    const r = db.prepare(`SELECT COALESCE(SUM(amount), 0) as t FROM clinic_receipts WHERE tenant_id = ? AND substr(issued_date, 1, 7) = ?`).get(tenantId, mStr) as { t: number };
+    const e = db.prepare(`SELECT COALESCE(SUM(amount), 0) as t FROM clinic_expenses WHERE tenant_id = ? AND substr(expense_date, 1, 7) = ?`).get(tenantId, mStr) as { t: number };
+    const rev = Math.round(Number(r?.t || 0) * 100) / 100;
+    const exp = Math.round(Number(e?.t || 0) * 100) / 100;
+    monthlyTrend.push({ month: mStr, revenue: rev, expenses: exp, profit: Math.round((rev - exp) * 100) / 100 });
+  }
+
+  const totalRevenue = Math.round(revRows.reduce((s, r) => s + Number(r.total || 0), 0) * 100) / 100;
+  const totalExpenses = Math.round(expRows.reduce((s, r) => s + Number(r.total || 0), 0) * 100) / 100;
+
+  res.json({
+    month,
+    totalRevenue,
+    totalExpenses,
+    netProfit: Math.round((totalRevenue - totalExpenses) * 100) / 100,
+    revenueByCurrency: revRows,
+    expensesByCurrency: expRows,
+    expensesByCategory: expByCat,
+    monthlyTrend,
+  });
+});
+
+// ---------- Phase 5: Before/After Progress Photos Tracker ----------
+const progressPhotoSchema = z.object({
+  patientId: z.string().min(1),
+  photoDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  weightKg: z.number().min(1).max(400).nullable().optional(),
+  label: z.enum(['before', 'progress', 'after', 'side']).optional().default('progress'),
+  imageDataUrl: z.string().min(30).max(2000000),
+  notes: z.string().max(800).optional().default(''),
+});
+
+app.get('/api/progress-photos/:patientId', requireAuth, (req, res) => {
+  const rows = db.prepare(`
+    SELECT * FROM progress_photos
+    WHERE tenant_id = ? AND patient_id = ?
+    ORDER BY photo_date ASC, created_at ASC
+  `).all(req.user!.tenantId, req.params.patientId);
+  res.json(rows);
+});
+
+app.post('/api/progress-photos', requireAuth, (req, res) => {
+  const parsed = progressPhotoSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid photo payload or file too large' });
+    return;
+  }
+  const d = parsed.data;
+  if (!/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(d.imageDataUrl)) {
+    res.status(400).json({ error: 'Only JPEG, PNG, or WebP images are allowed' });
+    return;
+  }
+  const pt = db.prepare(`SELECT id FROM patients WHERE id = ? AND tenant_id = ?`).get(d.patientId, req.user!.tenantId);
+  if (!pt) {
+    res.status(404).json({ error: 'Patient not found' });
+    return;
+  }
+  const id = `ph_${crypto.randomUUID().slice(0, 10)}`;
+  db.prepare(`
+    INSERT INTO progress_photos (id, tenant_id, patient_id, photo_date, weight_kg, label, image_data_url, notes)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    req.user!.tenantId,
+    d.patientId,
+    d.photoDate || new Date().toISOString().slice(0, 10),
+    d.weightKg ?? null,
+    d.label,
+    d.imageDataUrl,
+    d.notes,
+  );
+  writeAuditLog(req.user!.tenantId, req.user!.id, req.user!.fullName, 'CREATE', 'progress_photo', id, d.patientId);
+  res.status(201).json({ id });
+});
+
+app.delete('/api/progress-photos/:id', requireAuth, (req, res) => {
+  db.prepare(`DELETE FROM progress_photos WHERE id = ? AND tenant_id = ?`).run(req.params.id, req.user!.tenantId);
+  res.json({ ok: true });
+});
+
+// ---------- Phase 6: Reusable Therapeutic Diet Templates CRUD ----------
+const dietTemplateSchema = z.object({
+  nameAr: z.string().trim().min(1).max(160),
+  nameEn: z.string().trim().max(160).optional().default(''),
+  conditionTag: z.string().max(60).optional().default('general'),
+  targetKcal: z.number().int().min(500).max(8000).optional().default(1600),
+  days: z.array(z.object({
+    dayIndex: z.number().int().min(0).max(6),
+    breakfast: z.array(weeklyPlanSlotItemSchema).max(20),
+    lunch: z.array(weeklyPlanSlotItemSchema).max(20),
+    dinner: z.array(weeklyPlanSlotItemSchema).max(20),
+    snack: z.array(weeklyPlanSlotItemSchema).max(20),
+  })).length(7),
+  notes: z.string().max(1500).optional().default(''),
+});
+
+app.get('/api/diet-templates', requireAuth, (req, res) => {
+  const rows = db.prepare(`SELECT * FROM diet_templates WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 100`).all(req.user!.tenantId) as Array<Record<string, unknown>>;
+  res.json(rows.map((r) => ({
+    id: String(r.id),
+    nameAr: String(r.name_ar),
+    nameEn: String(r.name_en || r.name_ar),
+    conditionTag: String(r.condition_tag || 'general'),
+    targetKcal: Number(r.target_kcal || 1600),
+    days: JSON.parse(String(r.days_json || '[]')),
+    notes: String(r.notes || ''),
+    createdAt: String(r.created_at),
+  })));
+});
+
+app.post('/api/diet-templates', requireAuth, (req, res) => {
+  const parsed = dietTemplateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid diet template payload' });
+    return;
+  }
+  const d = parsed.data;
+  const id = `dtpl_${crypto.randomUUID().slice(0, 10)}`;
+  db.prepare(`
+    INSERT INTO diet_templates (id, tenant_id, name_ar, name_en, condition_tag, target_kcal, days_json, notes, created_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    req.user!.tenantId,
+    d.nameAr,
+    d.nameEn || d.nameAr,
+    d.conditionTag,
+    d.targetKcal,
+    JSON.stringify(d.days),
+    d.notes,
+    req.user!.fullName,
+  );
+  writeAuditLog(req.user!.tenantId, req.user!.id, req.user!.fullName, 'CREATE', 'diet_template', id, d.nameAr);
+  res.status(201).json({ id });
+});
+
+app.delete('/api/diet-templates/:id', requireAuth, (req, res) => {
+  db.prepare(`DELETE FROM diet_templates WHERE id = ? AND tenant_id = ?`).run(req.params.id, req.user!.tenantId);
+  res.json({ ok: true });
+});
+
+// ---------- Phase 7: Inactive Patient Recall Task Queue ----------
+const recallUpdateSchema = z.object({
+  patientId: z.string().min(1),
+  taskType: z.enum(['inactive_visit', 'overdue_labs', 'low_package']),
+  status: z.enum(['pending', 'contacted', 'booked', 'snoozed']),
+  note: z.string().max(600).optional().default(''),
+});
+
+app.get('/api/recall-queue', requireAuth, (req, res) => {
+  const tenantId = req.user!.tenantId;
+  const todayMs = Date.now();
+  const daysSince = (iso: string | null) => {
+    if (!iso) return null;
+    const ms = Date.parse(iso);
+    if (!Number.isFinite(ms)) return null;
+    return Math.max(0, Math.floor((todayMs - ms) / 86400000));
+  };
+
+  const patients = db.prepare(`
+    SELECT p.id, p.patient_code, p.full_name, p.created_at, p.next_appointment,
+           (SELECT MAX(v.visit_date) FROM patient_visits v WHERE v.patient_id = p.id AND v.tenant_id = p.tenant_id) as last_visit_date,
+           (SELECT MAX(l.test_date) FROM laboratory_results l WHERE l.patient_id = p.id AND l.tenant_id = p.tenant_id) as last_lab_date,
+           (SELECT MIN(pk.total_sessions - pk.used_sessions) FROM patient_packages pk WHERE pk.patient_id = p.id AND pk.tenant_id = p.tenant_id AND pk.status = 'active') as min_remaining_sessions
+    FROM patients p
+    WHERE p.tenant_id = ? AND p.status = 'active'
+  `).all(tenantId) as Array<{
+    id: string;
+    patient_code: string;
+    full_name: string;
+    created_at: string;
+    next_appointment: string | null;
+    last_visit_date: string | null;
+    last_lab_date: string | null;
+    min_remaining_sessions: number | null;
+  }>;
+
+  const taskRows = db.prepare(`SELECT patient_id, task_type, status, note, updated_at FROM recall_tasks WHERE tenant_id = ?`).all(tenantId) as Array<{
+    patient_id: string;
+    task_type: string;
+    status: string;
+    note: string;
+    updated_at: string;
+  }>;
+  const taskMap = new Map(taskRows.map((t) => [`${t.patient_id}::${t.task_type}`, t]));
+
+  const items: Array<{
+    patientId: string;
+    patientCode: string;
+    fullName: string;
+    taskType: 'inactive_visit' | 'overdue_labs' | 'low_package';
+    reasonDate: string | null;
+    daysAgo: number | null;
+    remainingSessions: number | null;
+    status: 'pending' | 'contacted' | 'booked' | 'snoozed';
+    note: string;
+  }> = [];
+
+  for (const p of patients) {
+    const vDays = daysSince(p.last_visit_date || p.created_at);
+    if (vDays != null && vDays >= 30) {
+      const saved = taskMap.get(`${p.id}::inactive_visit`);
+      items.push({
+        patientId: p.id,
+        patientCode: p.patient_code,
+        fullName: p.full_name,
+        taskType: 'inactive_visit',
+        reasonDate: p.last_visit_date || p.created_at.slice(0, 10),
+        daysAgo: vDays,
+        remainingSessions: null,
+        status: (saved?.status as 'pending' | 'contacted' | 'booked' | 'snoozed') || 'pending',
+        note: saved?.note || '',
+      });
+    }
+
+    const lDays = daysSince(p.last_lab_date);
+    if (lDays != null && lDays >= 90) {
+      const saved = taskMap.get(`${p.id}::overdue_labs`);
+      items.push({
+        patientId: p.id,
+        patientCode: p.patient_code,
+        fullName: p.full_name,
+        taskType: 'overdue_labs',
+        reasonDate: p.last_lab_date,
+        daysAgo: lDays,
+        remainingSessions: null,
+        status: (saved?.status as 'pending' | 'contacted' | 'booked' | 'snoozed') || 'pending',
+        note: saved?.note || '',
+      });
+    }
+
+    if (p.min_remaining_sessions != null && p.min_remaining_sessions <= 2) {
+      const saved = taskMap.get(`${p.id}::low_package`);
+      items.push({
+        patientId: p.id,
+        patientCode: p.patient_code,
+        fullName: p.full_name,
+        taskType: 'low_package',
+        reasonDate: null,
+        daysAgo: null,
+        remainingSessions: p.min_remaining_sessions,
+        status: (saved?.status as 'pending' | 'contacted' | 'booked' | 'snoozed') || 'pending',
+        note: saved?.note || '',
+      });
+    }
+  }
+
+  res.json(items);
+});
+
+app.put('/api/recall-queue', requireAuth, (req, res) => {
+  const parsed = recallUpdateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid recall task payload' });
+    return;
+  }
+  const d = parsed.data;
+  const pt = db.prepare(`SELECT id FROM patients WHERE id = ? AND tenant_id = ?`).get(d.patientId, req.user!.tenantId);
+  if (!pt) {
+    res.status(404).json({ error: 'Patient not found' });
+    return;
+  }
+  const id = `rcl_${crypto.randomUUID().slice(0, 10)}`;
+  db.prepare(`
+    INSERT INTO recall_tasks (id, tenant_id, patient_id, task_type, status, note, updated_by, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
+    ON CONFLICT(tenant_id, patient_id, task_type)
+    DO UPDATE SET status = excluded.status, note = excluded.note, updated_by = excluded.updated_by, updated_at = datetime('now')
+  `).run(id, req.user!.tenantId, d.patientId, d.taskType, d.status, d.note, req.user!.fullName);
+  res.json({ ok: true });
+});
+
+// ---------- Phase 2: GLP-1 Medication Nutrition & Side-Effect Logs ----------
+const glp1Schema = z.object({
+  patientId: z.string().min(1),
+  logDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  medication: z.string().trim().min(1).max(80),
+  doseMg: z.number().min(0).max(50),
+  weightKg: z.number().min(1).max(400).nullable().optional(),
+  nausea: z.number().int().min(0).max(3).optional().default(0),
+  constipation: z.number().int().min(0).max(3).optional().default(0),
+  reflux: z.number().int().min(0).max(3).optional().default(0),
+  lowAppetite: z.number().int().min(0).max(3).optional().default(0),
+  fatigue: z.number().int().min(0).max(3).optional().default(0),
+  proteinGTarget: z.number().min(0).max(400).nullable().optional(),
+  waterL: z.number().min(0).max(15).nullable().optional(),
+  notes: z.string().max(1500).optional().default(''),
+});
+
+app.get('/api/glp1/:patientId', requireAuth, (req, res) => {
+  const rows = db.prepare(`
+    SELECT * FROM glp1_logs
+    WHERE tenant_id = ? AND patient_id = ?
+    ORDER BY log_date DESC, created_at DESC
+  `).all(req.user!.tenantId, req.params.patientId);
+  res.json(rows);
+});
+
+app.post('/api/glp1', requireAuth, (req, res) => {
+  const parsed = glp1Schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid GLP-1 log payload' });
+    return;
+  }
+  const d = parsed.data;
+  const pt = db.prepare(`SELECT id FROM patients WHERE id = ? AND tenant_id = ?`).get(d.patientId, req.user!.tenantId);
+  if (!pt) {
+    res.status(404).json({ error: 'Patient not found' });
+    return;
+  }
+  const id = `glp_${crypto.randomUUID().slice(0, 10)}`;
+  db.prepare(`
+    INSERT INTO glp1_logs (id, tenant_id, patient_id, log_date, medication, dose_mg, weight_kg, nausea, constipation, reflux, low_appetite, fatigue, protein_g_target, water_l, notes)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id, req.user!.tenantId, d.patientId, d.logDate || new Date().toISOString().slice(0, 10),
+    d.medication, d.doseMg, d.weightKg ?? null, d.nausea, d.constipation, d.reflux,
+    d.lowAppetite, d.fatigue, d.proteinGTarget ?? null, d.waterL ?? null, d.notes,
+  );
+  writeAuditLog(req.user!.tenantId, req.user!.id, req.user!.fullName, 'CREATE', 'glp1_log', id, `${d.medication}:${d.doseMg}mg`);
+  res.status(201).json({ id });
+});
+
+app.delete('/api/glp1/:id', requireAuth, (req, res) => {
+  db.prepare(`DELETE FROM glp1_logs WHERE id = ? AND tenant_id = ?`).run(req.params.id, req.user!.tenantId);
+  res.json({ ok: true });
+});
+
+// ---------- Phase 3: Clinic Supplement & Product Inventory ----------
+const inventorySchema = z.object({
+  sku: z.string().max(60).optional().default(''),
+  itemName: z.string().trim().min(1).max(160),
+  category: z.enum(['supplement', 'protein', 'snack', 'device', 'other']).optional().default('supplement'),
+  quantity: z.number().int().min(0).max(100000),
+  reorderLevel: z.number().int().min(0).max(10000).optional().default(5),
+  unitCost: z.number().min(0).max(1000000).optional().default(0),
+  salePrice: z.number().min(0).max(1000000).optional().default(0),
+  currency: z.string().trim().min(2).max(10).optional().default('EGP'),
+  expiryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  notes: z.string().max(1000).optional().default(''),
+});
+
+app.get('/api/inventory', requireAuth, (req, res) => {
+  const rows = db.prepare(`SELECT * FROM clinic_inventory WHERE tenant_id = ? ORDER BY item_name ASC`).all(req.user!.tenantId);
+  res.json(rows);
+});
+
+app.post('/api/inventory', requireAuth, (req, res) => {
+  const parsed = inventorySchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid inventory payload' });
+    return;
+  }
+  const d = parsed.data;
+  const id = `inv_${crypto.randomUUID().slice(0, 10)}`;
+  db.prepare(`
+    INSERT INTO clinic_inventory (id, tenant_id, sku, item_name, category, quantity, reorder_level, unit_cost, sale_price, currency, expiry_date, notes)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(id, req.user!.tenantId, d.sku, d.itemName, d.category, d.quantity, d.reorderLevel, d.unitCost, d.salePrice, d.currency, d.expiryDate ?? null, d.notes);
+  writeAuditLog(req.user!.tenantId, req.user!.id, req.user!.fullName, 'CREATE', 'inventory', id, d.itemName);
+  res.status(201).json({ id });
+});
+
+app.put('/api/inventory/:id/adjust', requireAuth, (req, res) => {
+  const delta = Number(req.body?.delta);
+  if (!Number.isFinite(delta) || Math.abs(delta) > 1000) {
+    res.status(400).json({ error: 'Invalid adjustment delta' });
+    return;
+  }
+  db.prepare(`
+    UPDATE clinic_inventory
+    SET quantity = MAX(0, quantity + ?), updated_at = datetime('now')
+    WHERE id = ? AND tenant_id = ?
+  `).run(Math.trunc(delta), req.params.id, req.user!.tenantId);
+  res.json({ ok: true });
+});
+
+app.delete('/api/inventory/:id', requireAuth, (req, res) => {
+  db.prepare(`DELETE FROM clinic_inventory WHERE id = ? AND tenant_id = ?`).run(req.params.id, req.user!.tenantId);
+  res.json({ ok: true });
+});
+
+// ---------- Phase 4: Daily Symptom, Water, Sleep & Habit Diary ----------
+const symptomDiarySchema = z.object({
+  patientId: z.string().min(1),
+  entryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  waterL: z.number().min(0).max(15).optional().default(2),
+  sleepHours: z.number().min(0).max(24).optional().default(7),
+  energyLevel: z.number().int().min(1).max(5).optional().default(3),
+  bloating: z.number().int().min(0).max(3).optional().default(0),
+  headache: z.number().int().min(0).max(3).optional().default(0),
+  bowelStatus: z.enum(['normal', 'constipated', 'loose', 'irregular']).optional().default('normal'),
+  suspectedFoods: z.string().max(400).optional().default(''),
+  notes: z.string().max(1000).optional().default(''),
+});
+
+app.get('/api/symptom-diary/:patientId', requireAuth, (req, res) => {
+  const rows = db.prepare(`
+    SELECT * FROM symptom_diary
+    WHERE tenant_id = ? AND patient_id = ?
+    ORDER BY entry_date DESC, created_at DESC
+    LIMIT 120
+  `).all(req.user!.tenantId, req.params.patientId);
+  res.json(rows);
+});
+
+app.post('/api/symptom-diary', requireAuth, (req, res) => {
+  const parsed = symptomDiarySchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid symptom diary payload' });
+    return;
+  }
+  const d = parsed.data;
+  const pt = db.prepare(`SELECT id FROM patients WHERE id = ? AND tenant_id = ?`).get(d.patientId, req.user!.tenantId);
+  if (!pt) {
+    res.status(404).json({ error: 'Patient not found' });
+    return;
+  }
+  const id = `sym_${crypto.randomUUID().slice(0, 10)}`;
+  db.prepare(`
+    INSERT INTO symptom_diary (id, tenant_id, patient_id, entry_date, water_l, sleep_hours, energy_level, bloating, headache, bowel_status, suspected_foods, notes)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(id, req.user!.tenantId, d.patientId, d.entryDate || new Date().toISOString().slice(0, 10), d.waterL, d.sleepHours, d.energyLevel, d.bloating, d.headache, d.bowelStatus, d.suspectedFoods, d.notes);
+  res.status(201).json({ id });
+});
+
+app.delete('/api/symptom-diary/:id', requireAuth, (req, res) => {
+  db.prepare(`DELETE FROM symptom_diary WHERE id = ? AND tenant_id = ?`).run(req.params.id, req.user!.tenantId);
+  res.json({ ok: true });
+});
+
+// ---------- Phase 5: Clinician Commission Calculator ----------
+app.get('/api/commissions', requireAuth, (req, res) => {
+  const tenantId = req.user!.tenantId;
+  const month = typeof req.query.month === 'string' && /^\d{4}-\d{2}$/.test(req.query.month)
+    ? req.query.month
+    : new Date().toISOString().slice(0, 7);
+
+  const revenueRows = db.prepare(`
+    SELECT COALESCE(NULLIF(TRIM(issued_by), ''), 'Clinic') as staff_name,
+           currency,
+           COUNT(*) as receipts_count,
+           COALESCE(SUM(amount), 0) as total_revenue
+    FROM clinic_receipts
+    WHERE tenant_id = ? AND substr(issued_date, 1, 7) = ?
+    GROUP BY staff_name, currency
+    ORDER BY total_revenue DESC
+  `).all(tenantId, month) as Array<{ staff_name: string; currency: string; receipts_count: number; total_revenue: number }>;
+
+  const rateRows = db.prepare(`SELECT staff_name, commission_pct FROM staff_commission_rates WHERE tenant_id = ?`).all(tenantId) as Array<{ staff_name: string; commission_pct: number }>;
+  const rateMap = new Map(rateRows.map((r) => [r.staff_name, Number(r.commission_pct)]));
+
+  const result = revenueRows.map((r) => {
+    const pct = rateMap.has(r.staff_name) ? rateMap.get(r.staff_name)! : 20;
+    const rev = Math.round(Number(r.total_revenue) * 100) / 100;
+    return {
+      staffName: r.staff_name,
+      currency: r.currency,
+      receiptsCount: Number(r.receipts_count),
+      totalRevenue: rev,
+      commissionPct: pct,
+      commissionAmount: Math.round(((rev * pct) / 100) * 100) / 100,
+    };
+  });
+
+  res.json({ month, rows: result });
+});
+
+app.put('/api/commissions/rate', requireAuth, (req, res) => {
+  const staffName = String(req.body?.staffName || '').trim().slice(0, 160);
+  const pct = Number(req.body?.commissionPct);
+  if (!staffName || !Number.isFinite(pct) || pct < 0 || pct > 100) {
+    res.status(400).json({ error: 'Invalid commission rate payload' });
+    return;
+  }
+  const id = `cmr_${crypto.randomUUID().slice(0, 10)}`;
+  db.prepare(`
+    INSERT INTO staff_commission_rates (id, tenant_id, staff_name, commission_pct, updated_at)
+    VALUES (?, ?, ?, ?, datetime('now'))
+    ON CONFLICT(tenant_id, staff_name)
+    DO UPDATE SET commission_pct = excluded.commission_pct, updated_at = datetime('now')
+  `).run(id, req.user!.tenantId, staffName, pct);
+  res.json({ ok: true });
+});
+
+// ---------- Phase 6: Single-Patient Full Export & Import Bundle ----------
+app.get('/api/patients/:id/export', requireAuth, (req, res) => {
+  const tenantId = req.user!.tenantId;
+  const pid = req.params.id;
+  const patient = db.prepare(`SELECT * FROM patients WHERE id = ? AND tenant_id = ?`).get(pid, tenantId);
+  if (!patient) {
+    res.status(404).json({ error: 'Patient not found' });
+    return;
+  }
+  const visits = db.prepare(`SELECT * FROM patient_visits WHERE patient_id = ? AND tenant_id = ? ORDER BY visit_date ASC`).all(pid, tenantId);
+  const labs = db.prepare(`SELECT * FROM laboratory_results WHERE patient_id = ? AND tenant_id = ? ORDER BY test_date ASC`).all(pid, tenantId);
+  const medications = db.prepare(`SELECT * FROM medications WHERE patient_id = ? AND tenant_id = ?`).all(pid, tenantId);
+  const inbody = db.prepare(`SELECT * FROM inbody_measurements WHERE patient_id = ? AND tenant_id = ? ORDER BY scan_date ASC`).all(pid, tenantId);
+  const glp1 = db.prepare(`SELECT * FROM glp1_logs WHERE patient_id = ? AND tenant_id = ? ORDER BY log_date ASC`).all(pid, tenantId);
+  const diary = db.prepare(`SELECT * FROM symptom_diary WHERE patient_id = ? AND tenant_id = ? ORDER BY entry_date ASC`).all(pid, tenantId);
+
+  writeAuditLog(tenantId, req.user!.id, req.user!.fullName, 'EXPORT', 'patient_bundle', pid, 'json');
+  res.json({
+    format: 'mdcp-patient-bundle-v1',
+    exportedAt: new Date().toISOString(),
+    patient,
+    visits,
+    labs,
+    medications,
+    inbody,
+    glp1,
+    diary,
+  });
+});
+
+app.post('/api/patients/import', requireAuth, (req, res) => {
+  const tenantId = req.user!.tenantId;
+  const bundle = req.body;
+  if (!bundle || bundle.format !== 'mdcp-patient-bundle-v1' || !bundle.patient?.full_name) {
+    res.status(400).json({ error: 'Invalid patient bundle format' });
+    return;
+  }
+  const src = bundle.patient as Record<string, unknown>;
+  const newId = `pt_${crypto.randomUUID().slice(0, 10)}`;
+  const code = `IMP-${Date.now().toString(36).toUpperCase()}`;
+  const gender = src.gender === 'female' ? 'female' : 'male';
+  db.prepare(`
+    INSERT INTO patients (
+      id, tenant_id, patient_code, full_name, gender, dob, height_cm, current_weight_kg,
+      target_weight_kg, waist_cm, hip_cm, neck_cm, medical_history, current_diseases,
+      medications_summary, food_allergies, food_intolerances, dietary_preferences,
+      activity_level, occupation, sleep_pattern, smoking_status, previous_diets,
+      is_pregnant, is_lactating, is_critically_ill, has_eating_disorder, status, created_by
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
+  `).run(
+    newId, tenantId, code, String(src.full_name).slice(0, 180), gender,
+    String(src.dob || '1990-01-01').slice(0, 10),
+    Number(src.height_cm) || 170, Number(src.current_weight_kg) || 70,
+    src.target_weight_kg != null ? Number(src.target_weight_kg) : null,
+    src.waist_cm != null ? Number(src.waist_cm) : null,
+    src.hip_cm != null ? Number(src.hip_cm) : null,
+    src.neck_cm != null ? Number(src.neck_cm) : null,
+    String(src.medical_history || ''), String(src.current_diseases || ''),
+    String(src.medications_summary || ''), String(src.food_allergies || ''),
+    String(src.food_intolerances || ''), String(src.dietary_preferences || ''),
+    String(src.activity_level || 'sedentary'), String(src.occupation || ''),
+    String(src.sleep_pattern || ''), String(src.smoking_status || 'non_smoker'),
+    String(src.previous_diets || ''),
+    src.is_pregnant ? 1 : 0, src.is_lactating ? 1 : 0, src.is_critically_ill ? 1 : 0, src.has_eating_disorder ? 1 : 0,
+    req.user!.id,
+  );
+
+  let importedVisits = 0;
+  if (Array.isArray(bundle.visits)) {
+    for (const v of bundle.visits.slice(0, 200)) {
+      db.prepare(`
+        INSERT INTO patient_visits (id, tenant_id, patient_id, visit_date, weight_kg, bmi, waist_cm, body_fat_pct, target_kcal, compliance_pct, feedback, clinical_notes, created_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        `vis_${crypto.randomUUID().slice(0, 10)}`, tenantId, newId,
+        String(v.visit_date || new Date().toISOString().slice(0, 10)).slice(0, 10),
+        Number(v.weight_kg) || 0, v.bmi != null ? Number(v.bmi) : null,
+        v.waist_cm != null ? Number(v.waist_cm) : null, v.body_fat_pct != null ? Number(v.body_fat_pct) : null,
+        v.target_kcal != null ? Number(v.target_kcal) : null, Number(v.compliance_pct) || 80,
+        String(v.feedback || ''), String(v.clinical_notes || ''), req.user!.id,
+      );
+      importedVisits++;
+    }
+  }
+
+  let importedLabs = 0;
+  if (Array.isArray(bundle.labs)) {
+    for (const l of bundle.labs.slice(0, 300)) {
+      db.prepare(`
+        INSERT INTO laboratory_results (id, tenant_id, patient_id, test_date, panel_name, test_name, value, unit, ref_low, ref_high, flag, notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        `lab_${crypto.randomUUID().slice(0, 10)}`, tenantId, newId,
+        String(l.test_date || new Date().toISOString().slice(0, 10)).slice(0, 10),
+        String(l.panel_name || 'General'), String(l.test_name || 'Test'),
+        Number(l.value) || 0, String(l.unit || ''),
+        l.ref_low != null ? Number(l.ref_low) : null, l.ref_high != null ? Number(l.ref_high) : null,
+        String(l.flag || 'normal'), String(l.notes || ''),
+      );
+      importedLabs++;
+    }
+  }
+
+  let importedInbody = 0;
+  if (Array.isArray(bundle.inbody)) {
+    for (const b of bundle.inbody.slice(0, 200)) {
+      db.prepare(`
+        INSERT INTO inbody_measurements (id, tenant_id, patient_id, scan_date, weight_kg, smm_kg, body_fat_kg, body_fat_pct, visceral_fat_level, tbw_l, ecw_l, icw_l, bmr_kcal, phase_angle, notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        `inb_${crypto.randomUUID().slice(0, 10)}`, tenantId, newId,
+        String(b.scan_date || new Date().toISOString().slice(0, 10)).slice(0, 10),
+        Number(b.weight_kg) || 0, b.smm_kg ?? null, b.body_fat_kg ?? null, b.body_fat_pct ?? null,
+        b.visceral_fat_level ?? null, b.tbw_l ?? null, b.ecw_l ?? null, b.icw_l ?? null,
+        b.bmr_kcal ?? null, b.phase_angle ?? null, String(b.notes || ''),
+      );
+      importedInbody++;
+    }
+  }
+
+  writeAuditLog(tenantId, req.user!.id, req.user!.fullName, 'IMPORT', 'patient_bundle', newId, `${code}:${importedVisits}v/${importedLabs}l`);
+  res.status(201).json({ id: newId, patientCode: code, importedVisits, importedLabs, importedInbody });
+});
+
+// ---------- Final Phase: Monthly Clinic Closing Report ----------
+app.get('/api/monthly-closing', requireAuth, (req, res) => {
+  const tenantId = req.user!.tenantId;
+  const month = typeof req.query.month === 'string' && /^\d{4}-\d{2}$/.test(req.query.month)
+    ? req.query.month
+    : new Date().toISOString().slice(0, 7);
+
+  const revenueByCurrency = db.prepare(`
+    SELECT currency, COUNT(*) as count, COALESCE(SUM(amount), 0) as total
+    FROM clinic_receipts
+    WHERE tenant_id = ? AND substr(issued_date, 1, 7) = ?
+    GROUP BY currency
+    ORDER BY total DESC
+  `).all(tenantId, month) as Array<{ currency: string; count: number; total: number }>;
+
+  const expensesByCurrency = db.prepare(`
+    SELECT currency, COUNT(*) as count, COALESCE(SUM(amount), 0) as total
+    FROM clinic_expenses
+    WHERE tenant_id = ? AND substr(expense_date, 1, 7) = ?
+    GROUP BY currency
+    ORDER BY total DESC
+  `).all(tenantId, month) as Array<{ currency: string; count: number; total: number }>;
+
+  const totalRevenue = Math.round(revenueByCurrency.reduce((s, r) => s + Number(r.total || 0), 0) * 100) / 100;
+  const totalExpenses = Math.round(expensesByCurrency.reduce((s, r) => s + Number(r.total || 0), 0) * 100) / 100;
+  const netProfit = Math.round((totalRevenue - totalExpenses) * 100) / 100;
+
+  const newPatientsRow = db.prepare(`
+    SELECT COUNT(*) as c FROM patients WHERE tenant_id = ? AND substr(created_at, 1, 7) = ?
+  `).get(tenantId, month) as { c: number };
+
+  const visitsRow = db.prepare(`
+    SELECT COUNT(*) as c, AVG(CASE WHEN compliance_pct IS NOT NULL THEN compliance_pct END) as avg_comp
+    FROM patient_visits
+    WHERE tenant_id = ? AND substr(visit_date, 1, 7) = ?
+  `).get(tenantId, month) as { c: number; avg_comp: number | null };
+
+  const labsRow = db.prepare(`
+    SELECT COUNT(*) as c FROM laboratory_results WHERE tenant_id = ? AND substr(test_date, 1, 7) = ?
+  `).get(tenantId, month) as { c: number };
+
+  const staffRev = db.prepare(`
+    SELECT COALESCE(NULLIF(TRIM(issued_by), ''), 'Clinic') as staff_name,
+           currency,
+           COUNT(*) as receipts_count,
+           COALESCE(SUM(amount), 0) as total_revenue
+    FROM clinic_receipts
+    WHERE tenant_id = ? AND substr(issued_date, 1, 7) = ?
+    GROUP BY staff_name, currency
+    ORDER BY total_revenue DESC
+  `).all(tenantId, month) as Array<{ staff_name: string; currency: string; receipts_count: number; total_revenue: number }>;
+
+  const rateRows = db.prepare(`SELECT staff_name, commission_pct FROM staff_commission_rates WHERE tenant_id = ?`).all(tenantId) as Array<{ staff_name: string; commission_pct: number }>;
+  const rateMap = new Map(rateRows.map((r) => [r.staff_name, Number(r.commission_pct)]));
+
+  const commissions = staffRev.map((r) => {
+    const pct = rateMap.has(r.staff_name) ? rateMap.get(r.staff_name)! : 20;
+    const rev = Math.round(Number(r.total_revenue) * 100) / 100;
+    return {
+      staffName: r.staff_name,
+      currency: r.currency,
+      receiptsCount: Number(r.receipts_count),
+      totalRevenue: rev,
+      commissionPct: pct,
+      commissionAmount: Math.round(((rev * pct) / 100) * 100) / 100,
+    };
+  });
+
+  const condRows = db.prepare(`
+    SELECT current_diseases FROM patients WHERE tenant_id = ? AND TRIM(COALESCE(current_diseases, '')) != ''
+  `).all(tenantId) as Array<{ current_diseases: string }>;
+
+  const condCounts = new Map<string, number>();
+  for (const row of condRows) {
+    const parts = String(row.current_diseases || '').split(/[,،;/]+/).map((s) => s.trim()).filter(Boolean);
+    for (const part of parts) {
+      condCounts.set(part, (condCounts.get(part) || 0) + 1);
+    }
+  }
+  const topConditions = Array.from(condCounts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([condition, count]) => ({ condition, count }));
+
+  res.json({
+    month,
+    totalRevenue,
+    totalExpenses,
+    netProfit,
+    revenueByCurrency: revenueByCurrency.map((r) => ({ currency: r.currency, count: Number(r.count), total: Math.round(Number(r.total) * 100) / 100 })),
+    expensesByCurrency: expensesByCurrency.map((r) => ({ currency: r.currency, count: Number(r.count), total: Math.round(Number(r.total) * 100) / 100 })),
+    newPatients: Number(newPatientsRow?.c || 0),
+    visitsCount: Number(visitsRow?.c || 0),
+    labsCount: Number(labsRow?.c || 0),
+    avgCompliancePct: visitsRow?.avg_comp != null ? Math.round(Number(visitsRow.avg_comp) * 10) / 10 : null,
+    commissions,
+    topConditions,
+  });
+});
+
 // ---------- Report Designer Templates CRUD ----------
 app.get('/api/reports/templates', requireAuth, (req, res) => {
   const rows = db.prepare(`SELECT * FROM report_designer_templates WHERE tenant_id = ? ORDER BY created_at DESC`).all(req.user!.tenantId) as Array<Record<string, unknown>>;

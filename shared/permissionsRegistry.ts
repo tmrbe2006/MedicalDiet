@@ -254,6 +254,141 @@ export const SCREEN_PERMISSION_REGISTRY: ScreenPermDef[] = [
     ],
   },
   {
+    id: 'weeklyPlanner',
+    ar: 'الجدول الأسبوعي ومكتبة الوصفات',
+    en: 'Weekly Planner & Recipes',
+    fields: [
+      { key: 'recipes', ar: 'مكتبة الوصفات المحسوبة', en: 'Calculated Recipes' },
+      { key: 'weekly_grid', ar: 'شبكة الوجبات الأسبوعية (7 أيام)', en: '7-Day Meal Grid' },
+    ],
+  },
+  {
+    id: 'education',
+    ar: 'كتيبات تثقيف المريض (8 أمراض)',
+    en: 'Patient Education Handouts',
+    fields: [
+      { key: 'leaflets', ar: 'المنشورات القابلة للطباعة', en: 'Printable Leaflets' },
+    ],
+  },
+  {
+    id: 'inbody',
+    ar: 'تحليل InBody وتكوين الجسم',
+    en: 'InBody Body Composition',
+    fields: [
+      { key: 'record_scan', ar: 'تسجيل قياس InBody جديد', en: 'Record InBody Scan' },
+      { key: 'comparison', ar: 'مقارنة الأول مقابل الأحدث والمنحنى', en: 'First vs Latest & Trend' },
+    ],
+  },
+  {
+    id: 'labTools',
+    ar: 'محوّل وحدات التحاليل وسلامة المكملات',
+    en: 'Lab Unit Converter & UL Safety',
+    fields: [
+      { key: 'unit_converter', ar: 'تحويل الوحدات وHbA1c', en: 'Unit Converter & HbA1c' },
+      { key: 'supplement_ul', ar: 'فحص الحد الأعلى للمكملات (UL)', en: 'Supplement UL Safety' },
+    ],
+  },
+  {
+    id: 'intakeForms',
+    ar: 'استبيان ما قبل الزيارة والموافقة المستنيرة',
+    en: 'Intake & Informed Consent Forms',
+    fields: [
+      { key: 'intake_form', ar: 'استمارة التقييم والموافقة', en: 'Intake & Consent Form' },
+    ],
+  },
+  {
+    id: 'outcomes',
+    ar: 'تحليلات نتائج العيادة والأداء',
+    en: 'Clinical Outcomes Analytics',
+    fields: [
+      { key: 'metrics', ar: 'مؤشرات نزول الوزن والتحاليل والالتزام', en: 'Weight, Lab & Compliance Metrics' },
+    ],
+  },
+  {
+    id: 'whatsappCenter',
+    ar: 'قوالب رسائل واتساب السريعة',
+    en: 'WhatsApp Quick Templates',
+    fields: [{ key: 'templates', ar: 'قوالب التذكير والمتابعة', en: 'Reminder Templates' }],
+  },
+  {
+    id: 'referrals',
+    ar: 'خطابات التحويل الطبي الرسمية',
+    en: 'Physician Referral Letters',
+    fields: [{ key: 'letter_builder', ar: 'إصدار وطباعة خطاب الإحالة', en: 'Letter Builder & Print' }],
+  },
+  {
+    id: 'clinicFinance',
+    ar: 'دفتر المصروفات وصافي الربح',
+    en: 'Clinic Expenses & Net Profit',
+    fields: [{ key: 'ledger', ar: 'تسجيل المصروفات والتقارير المالية', en: 'Expenses & Profit Reports' }],
+  },
+  {
+    id: 'progressPhotos',
+    ar: 'متابعة صور قبل/بعد للمريض',
+    en: 'Progress Photos Tracker',
+    fields: [{ key: 'photos', ar: 'رفع ومقارنة صور التقدم', en: 'Upload & Compare Photos' }],
+  },
+  {
+    id: 'recallQueue',
+    ar: 'قائمة المرضى المنقطعين وإعادة الاستدعاء',
+    en: 'Inactive Patient Recall Queue',
+    fields: [{ key: 'queue', ar: 'تتبّع حالة التواصل والحجز', en: 'Contact Status Tracking' }],
+  },
+  {
+    id: 'glp1Tracker',
+    ar: 'متابعة مستخدمي أدوية التخسيس (GLP-1)',
+    en: 'GLP-1 Nutrition Support',
+    fields: [{ key: 'logs', ar: 'الجرعات والأعراض وهدف البروتين', en: 'Doses, Side Effects & Protein' }],
+  },
+  {
+    id: 'inventory',
+    ar: 'مخزون المكملات ومنتجات العيادة',
+    en: 'Clinic Supplement Inventory',
+    fields: [{ key: 'stock', ar: 'الكميات والصلاحية والتنبيهات', en: 'Stock & Expiry Alerts' }],
+  },
+  {
+    id: 'symptomDiary',
+    ar: 'مفكرة الأعراض والماء والنوم اليومية',
+    en: 'Daily Symptom & Habit Diary',
+    fields: [{ key: 'entries', ar: 'تسجيل الأعراض والمحفّزات', en: 'Symptom & Trigger Logs' }],
+  },
+  {
+    id: 'commissions',
+    ar: 'حاسبة عمولات الأطباء والأخصائيين',
+    en: 'Clinician Commission Calculator',
+    fields: [{ key: 'payouts', ar: 'النسب والعمولات الشهرية', en: 'Monthly Commission Payouts' }],
+  },
+  {
+    id: 'patientTransfer',
+    ar: 'تصدير واستيراد ملف مريض كامل',
+    en: 'Single-Patient Export & Import',
+    fields: [{ key: 'transfer', ar: 'نسخة فردية JSON', en: 'Patient JSON Bundle' }],
+  },
+  {
+    id: 'reverseDiet',
+    ar: 'برنامج التثبيت ورفع السعرات التدريجي',
+    en: 'Reverse Dieting & Maintenance',
+    fields: [{ key: 'plan', ar: 'خطة الأسابيع والأرقام', en: 'Weekly Ramp Plan' }],
+  },
+  {
+    id: 'medSchedule',
+    ar: 'جدول أوقات الأدوية والمكملات اليومي',
+    en: 'Daily Med & Supplement Schedule',
+    fields: [{ key: 'schedule', ar: 'توزيع الأوقات والتعارضات', en: 'Timing Slots & Alerts' }],
+  },
+  {
+    id: 'monthlyClosing',
+    ar: 'تقرير الإقفال الشهري المجمّع',
+    en: 'Monthly Clinic Closing Report',
+    fields: [{ key: 'report', ar: 'ملخص المالية والعمولات والنتائج', en: 'Finance & Clinical Summary' }],
+  },
+  {
+    id: 'familyMeals',
+    ar: 'حاسبة حصص التغذية العائلية',
+    en: 'Family Meal Portion Calculator',
+    fields: [{ key: 'calc', ar: 'توزيع الحصص بالجرام', en: 'Household Portioning' }],
+  },
+  {
     id: 'reports',
     ar: 'مصمم التقارير والطباعة',
     en: 'Report Designer',

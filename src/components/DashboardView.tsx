@@ -27,6 +27,8 @@ import {
   BookOpen,
   ShieldCheck,
   HardDrive,
+  Wallet,
+  Clock,
 } from 'lucide-react';
 import type { Lang } from '../../shared/i18n.ts';
 import type { NavSection } from '../types.ts';
@@ -63,6 +65,20 @@ interface DashboardData {
   upcomingAppointments: Array<{ id: string; code: string; name: string; date: string }>;
 }
 
+interface ClinicAlerts {
+  todayDate: string;
+  tomorrowDate: string;
+  month: string;
+  todayAppointments: Array<{ id: string; appt_time: string; patient_name: string; visit_type: string; status: string }>;
+  tomorrowAppointments: Array<{ id: string; appt_time: string; patient_name: string; visit_type: string }>;
+  lowPackages: Array<{ id: string; package_name: string; patient_name: string; remaining_sessions: number; total_sessions: number }>;
+  monthlyRevenue: number;
+  monthlyReceiptsCount: number;
+  revenueByCurrency: Array<{ currency: string; total: number }>;
+  unpaidPackagesCount: number;
+  totalUnpaidBalance: number;
+}
+
 interface DashboardViewProps {
   lang: Lang;
   onNavigate: (sec: NavSection) => void;
@@ -83,13 +99,20 @@ const tooltipStyle = {
 
 export const DashboardView: React.FC<DashboardViewProps> = ({ lang, onNavigate, onSelectPatientId }) => {
   const [data, setData] = useState<DashboardData | null>(null);
+  const [alerts, setAlerts] = useState<ClinicAlerts | null>(null);
   const [loading, setLoading] = useState(true);
   const isAr = lang === 'ar';
 
   useEffect(() => {
     setLoading(true);
-    apiFetch<DashboardData>('/api/dashboard')
-      .then(setData)
+    Promise.all([
+      apiFetch<DashboardData>('/api/dashboard'),
+      apiFetch<ClinicAlerts>('/api/clinic-alerts').catch(() => null),
+    ])
+      .then(([dash, al]) => {
+        setData(dash);
+        setAlerts(al);
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -175,6 +198,95 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ lang, onNavigate, 
           );
         })}
       </div>
+
+      {/* Phase 3: Clinic Operations & Finance Alerts Strip */}
+      {alerts && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 break-inside-avoid">
+          <button
+            type="button"
+            onClick={() => onNavigate('clinicOps')}
+            className="text-start skin-bg-surface border skin-border rounded-lg p-3.5 hover:skin-accent-border transition cursor-pointer"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium skin-text-subtle">
+                {isAr ? 'مواعيد اليوم / الغد' : 'Today / Tomorrow Appts'}
+              </span>
+              <Clock className="w-3.5 h-3.5 skin-accent-text shrink-0" />
+            </div>
+            <div className="text-lg font-bold font-mono-num skin-text mt-1">
+              {alerts.todayAppointments.length} / {alerts.tomorrowAppointments.length}
+            </div>
+            <div className="text-[11px] skin-text-muted mt-0.5 truncate">
+              {alerts.todayAppointments.length > 0
+                ? `${alerts.todayAppointments[0].appt_time} · ${alerts.todayAppointments[0].patient_name}`
+                : (isAr ? 'لا مواعيد مسجلة اليوم' : 'No appointments today')}
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('clinicOps')}
+            className={`text-start skin-bg-surface border rounded-lg p-3.5 transition cursor-pointer ${
+              alerts.lowPackages.length > 0 ? 'border-amber-500/70 bg-amber-500/5' : 'skin-border'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium skin-text-subtle">
+                {isAr ? 'باقات شارفت على الانتهاء (≤2)' : 'Low-Session Packages (≤2)'}
+              </span>
+              <AlertCircle className={`w-3.5 h-3.5 shrink-0 ${alerts.lowPackages.length > 0 ? 'text-amber-600' : 'skin-accent-text'}`} />
+            </div>
+            <div className="text-lg font-bold font-mono-num skin-text mt-1">{alerts.lowPackages.length}</div>
+            <div className="text-[11px] skin-text-muted mt-0.5 truncate">
+              {alerts.lowPackages.length > 0
+                ? `${alerts.lowPackages[0].patient_name} (${alerts.lowPackages[0].remaining_sessions})`
+                : (isAr ? 'كل الباقات بحالة ممتازة' : 'All packages healthy')}
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('clinicOps')}
+            className="text-start skin-bg-surface border skin-border rounded-lg p-3.5 hover:skin-accent-border transition cursor-pointer"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium skin-text-subtle">
+                {isAr ? `إيرادات الشهر (${alerts.month})` : `Monthly Revenue (${alerts.month})`}
+              </span>
+              <Wallet className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            </div>
+            <div className="text-lg font-bold font-mono-num skin-text mt-1">
+              {alerts.revenueByCurrency.length > 0
+                ? alerts.revenueByCurrency.map((r) => `${r.total} ${r.currency}`).join(' · ')
+                : '0'}
+            </div>
+            <div className="text-[11px] skin-text-muted mt-0.5">
+              {isAr ? `${alerts.monthlyReceiptsCount} إيصال مُصدر` : `${alerts.monthlyReceiptsCount} receipts issued`}
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('clinicOps')}
+            className={`text-start skin-bg-surface border rounded-lg p-3.5 transition cursor-pointer ${
+              alerts.unpaidPackagesCount > 0 ? 'border-rose-500/70 bg-rose-500/5' : 'skin-border'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium skin-text-subtle">
+                {isAr ? 'مستحقات غير مدفوعة' : 'Unpaid Package Balances'}
+              </span>
+              <AlertCircle className={`w-3.5 h-3.5 shrink-0 ${alerts.unpaidPackagesCount > 0 ? 'text-rose-600' : 'skin-accent-text'}`} />
+            </div>
+            <div className="text-lg font-bold font-mono-num skin-text mt-1">{alerts.totalUnpaidBalance}</div>
+            <div className="text-[11px] skin-text-muted mt-0.5">
+              {alerts.unpaidPackagesCount > 0
+                ? (isAr ? `${alerts.unpaidPackagesCount} باقة بها رصيد متبقٍ` : `${alerts.unpaidPackagesCount} packages with balance due`)
+                : (isAr ? 'لا توجد مستحقات معلقة' : 'No unpaid balances')}
+            </div>
+          </button>
+        </div>
+      )}
 
       {/* Charts Row 1: BMI + Weight/Compliance Trend */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">

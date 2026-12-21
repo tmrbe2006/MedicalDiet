@@ -645,6 +645,244 @@ CREATE TABLE IF NOT EXISTS clinic_receipts (
   FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_receipts_tenant_date ON clinic_receipts(tenant_id, issued_date);
+
+-- 38. Clinical Recipe Library (Phase 1)
+CREATE TABLE IF NOT EXISTS clinical_recipes (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  name_ar TEXT NOT NULL,
+  name_en TEXT NOT NULL,
+  meal_slot TEXT NOT NULL DEFAULT 'lunch',
+  servings INTEGER NOT NULL DEFAULT 1,
+  ingredients_json TEXT NOT NULL DEFAULT '[]',
+  kcal_per_serving REAL NOT NULL DEFAULT 0,
+  protein_per_serving REAL NOT NULL DEFAULT 0,
+  carbs_per_serving REAL NOT NULL DEFAULT 0,
+  fat_per_serving REAL NOT NULL DEFAULT 0,
+  fiber_per_serving REAL NOT NULL DEFAULT 0,
+  instructions TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_recipes_tenant ON clinical_recipes(tenant_id);
+
+-- 39. 7-Day Rotating Weekly Meal Plans (Phase 1)
+CREATE TABLE IF NOT EXISTS weekly_meal_plans (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  patient_id TEXT,
+  title TEXT NOT NULL,
+  target_kcal INTEGER NOT NULL DEFAULT 1800,
+  days_json TEXT NOT NULL DEFAULT '[]',
+  notes TEXT NOT NULL DEFAULT '',
+  created_by TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_weekly_plans_tenant ON weekly_meal_plans(tenant_id, patient_id);
+
+-- 40. Detailed InBody / Body Composition Scans (Phase 4)
+CREATE TABLE IF NOT EXISTS inbody_measurements (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  patient_id TEXT NOT NULL,
+  scan_date TEXT NOT NULL DEFAULT (date('now')),
+  weight_kg REAL NOT NULL DEFAULT 0,
+  smm_kg REAL,
+  body_fat_kg REAL,
+  body_fat_pct REAL,
+  visceral_fat_level REAL,
+  tbw_l REAL,
+  ecw_l REAL,
+  icw_l REAL,
+  bmr_kcal REAL,
+  phase_angle REAL,
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+  FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_inbody_patient ON inbody_measurements(tenant_id, patient_id, scan_date);
+
+-- 41. Pre-Visit Intake & Informed Consent Forms (Phase 6)
+CREATE TABLE IF NOT EXISTS intake_consent_forms (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  patient_id TEXT NOT NULL,
+  form_date TEXT NOT NULL DEFAULT (date('now')),
+  chief_goal TEXT NOT NULL DEFAULT '',
+  meal_pattern TEXT NOT NULL DEFAULT '',
+  water_liters REAL DEFAULT 2,
+  sleep_hours REAL DEFAULT 7,
+  stress_level INTEGER DEFAULT 5,
+  exercise_days INTEGER DEFAULT 2,
+  digestive_issues TEXT NOT NULL DEFAULT '',
+  consent_agreed INTEGER NOT NULL DEFAULT 1,
+  signer_name TEXT NOT NULL DEFAULT '',
+  guardian_name TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  created_by TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+  FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_intake_patient ON intake_consent_forms(tenant_id, patient_id, form_date);
+
+-- 42. Physician Referral Letters (Phase 3)
+CREATE TABLE IF NOT EXISTS referral_letters (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  patient_id TEXT NOT NULL,
+  letter_date TEXT NOT NULL DEFAULT (date('now')),
+  specialty_ar TEXT NOT NULL DEFAULT 'غدد صماء وسكري',
+  specialty_en TEXT NOT NULL DEFAULT 'Endocrinology & Diabetes',
+  doctor_name TEXT NOT NULL DEFAULT '',
+  urgency TEXT NOT NULL DEFAULT 'routine',
+  reason TEXT NOT NULL DEFAULT '',
+  summary_notes TEXT NOT NULL DEFAULT '',
+  created_by TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+  FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_referrals_patient ON referral_letters(tenant_id, patient_id);
+
+-- 43. Clinic Expenses & Net Profit Ledger (Phase 4)
+CREATE TABLE IF NOT EXISTS clinic_expenses (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  expense_date TEXT NOT NULL DEFAULT (date('now')),
+  category TEXT NOT NULL DEFAULT 'other',
+  title TEXT NOT NULL,
+  amount REAL NOT NULL DEFAULT 0,
+  currency TEXT NOT NULL DEFAULT 'EGP',
+  notes TEXT NOT NULL DEFAULT '',
+  created_by TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_expenses_tenant_date ON clinic_expenses(tenant_id, expense_date);
+
+-- 44. Before/After Progress Photos Tracker (Phase 5)
+CREATE TABLE IF NOT EXISTS progress_photos (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  patient_id TEXT NOT NULL,
+  photo_date TEXT NOT NULL DEFAULT (date('now')),
+  weight_kg REAL,
+  label TEXT NOT NULL DEFAULT 'progress',
+  image_data_url TEXT NOT NULL,
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+  FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_photos_patient ON progress_photos(tenant_id, patient_id, photo_date);
+
+-- 45. Reusable Therapeutic Diet Templates (Phase 6)
+CREATE TABLE IF NOT EXISTS diet_templates (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  name_ar TEXT NOT NULL,
+  name_en TEXT NOT NULL DEFAULT '',
+  condition_tag TEXT NOT NULL DEFAULT 'general',
+  target_kcal INTEGER NOT NULL DEFAULT 1600,
+  days_json TEXT NOT NULL DEFAULT '[]',
+  notes TEXT NOT NULL DEFAULT '',
+  created_by TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_diet_templates_tenant ON diet_templates(tenant_id);
+
+-- 46. Inactive Patient Recall Task Queue (Phase 7)
+CREATE TABLE IF NOT EXISTS recall_tasks (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  patient_id TEXT NOT NULL,
+  task_type TEXT NOT NULL DEFAULT 'inactive_visit',
+  status TEXT NOT NULL DEFAULT 'pending',
+  note TEXT NOT NULL DEFAULT '',
+  updated_by TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(tenant_id, patient_id, task_type),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+  FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_recall_tasks_tenant ON recall_tasks(tenant_id, status);
+
+-- 47. GLP-1 Medication Nutrition & Side-Effect Logs (Phase 2)
+CREATE TABLE IF NOT EXISTS glp1_logs (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  patient_id TEXT NOT NULL,
+  log_date TEXT NOT NULL DEFAULT (date('now')),
+  medication TEXT NOT NULL DEFAULT 'Semaglutide',
+  dose_mg REAL NOT NULL DEFAULT 0.25,
+  weight_kg REAL,
+  nausea INTEGER NOT NULL DEFAULT 0,
+  constipation INTEGER NOT NULL DEFAULT 0,
+  reflux INTEGER NOT NULL DEFAULT 0,
+  low_appetite INTEGER NOT NULL DEFAULT 0,
+  fatigue INTEGER NOT NULL DEFAULT 0,
+  protein_g_target REAL,
+  water_l REAL,
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+  FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_glp1_patient ON glp1_logs(tenant_id, patient_id, log_date);
+
+-- 48. Clinic Supplement & Product Inventory (Phase 3)
+CREATE TABLE IF NOT EXISTS clinic_inventory (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  sku TEXT NOT NULL DEFAULT '',
+  item_name TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'supplement',
+  quantity INTEGER NOT NULL DEFAULT 0,
+  reorder_level INTEGER NOT NULL DEFAULT 5,
+  unit_cost REAL NOT NULL DEFAULT 0,
+  sale_price REAL NOT NULL DEFAULT 0,
+  currency TEXT NOT NULL DEFAULT 'EGP',
+  expiry_date TEXT,
+  notes TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_inventory_tenant ON clinic_inventory(tenant_id);
+
+-- 49. Daily Symptom, Water, Sleep & Habit Diary (Phase 4)
+CREATE TABLE IF NOT EXISTS symptom_diary (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  patient_id TEXT NOT NULL,
+  entry_date TEXT NOT NULL DEFAULT (date('now')),
+  water_l REAL NOT NULL DEFAULT 2,
+  sleep_hours REAL NOT NULL DEFAULT 7,
+  energy_level INTEGER NOT NULL DEFAULT 3,
+  bloating INTEGER NOT NULL DEFAULT 0,
+  headache INTEGER NOT NULL DEFAULT 0,
+  bowel_status TEXT NOT NULL DEFAULT 'normal',
+  suspected_foods TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+  FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_symptom_patient ON symptom_diary(tenant_id, patient_id, entry_date);
+
+-- 50. Staff Commission Rates (Phase 5)
+CREATE TABLE IF NOT EXISTS staff_commission_rates (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  staff_name TEXT NOT NULL,
+  commission_pct REAL NOT NULL DEFAULT 20,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(tenant_id, staff_name),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+);
 `;
 
 const LAB_CATALOG_SEED: Array<{ id: string; panel: string; en: string; ar: string; unit: string; low: number | null; high: number | null; note: string }> = [

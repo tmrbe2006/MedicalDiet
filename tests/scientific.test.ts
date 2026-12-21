@@ -14,6 +14,8 @@ import {
 } from '../shared/clinicalEngine.ts';
 import { calculateExchangeTotals } from '../shared/exchangeSystem.ts';
 import { detectDrugNutrientInteractions } from '../shared/medications.ts';
+import { buildReverseDietPlan } from '../shared/reverseDieting.ts';
+import { buildDailyMedSchedule } from '../shared/medScheduler.ts';
 import {
   calculateNrs2002,
   calculateMust,
@@ -63,6 +65,14 @@ import {
   buildWeeklyGroceryList,
 } from '../shared/clinicalPhase5.ts';
 import { evaluateWhoPoint, buildWhoOverlaySeries } from '../shared/whoGrowth.ts';
+import { EDUCATION_HANDOUTS } from '../shared/educationHandouts.ts';
+import { convertLabValue, convertHba1c, checkSupplementUl } from '../shared/labConverters.ts';
+import {
+  generateAutoWeeklyPlan,
+  extractGroceryFromWeeklyPlan,
+  BUILTIN_DIET_TEMPLATES,
+} from '../shared/weeklyAutoGen.ts';
+import { WHATSAPP_TEMPLATES, renderWhatsAppMessage, buildWhatsAppUrl } from '../shared/whatsappTemplates.ts';
 import { sumRecallItems, calculateRecallGaps, evaluateFfq } from '../shared/dietaryRecall.ts';
 import { checkFoodSafety } from '../shared/mealSafety.ts';
 import { parseCsvRows, sanitizeCsvCell } from '../shared/csvHelper.ts';
@@ -697,6 +707,134 @@ export function runAllScientificTests(): ScientificTestCase[] {
     equation: 'Leading = neutralized with quote; quoted comma parsed', expected: `"'=CMD... & 1 row`,
     actual: `${safeCell.slice(0, 3)} & rows=${parsedCsv.rows.length}`,
     passed: (safeCell.startsWith("'") || safeCell.startsWith('"\'')) && parsedCsv.rows.length === 1 && parsedCsv.rows[0].name === 'Test, Item', tolerance: 'Exact',
+  });
+
+  // 13. Phases 1–7 New Modules (Education Leaflets, Lab Converters, HbA1c, Supplement UL)
+  cases.push({
+    id: 'EDU-01', category: 'Education', name: '8 Clinical Education Handouts Completeness',
+    equation: '8 bilingual condition leaflets with tips & red flags', expected: '8 leaflets',
+    actual: `${EDUCATION_HANDOUTS.length} leaflets`,
+    passed:
+      EDUCATION_HANDOUTS.length === 8 &&
+      EDUCATION_HANDOUTS.every((h) => h.eatFreelyAr.length > 0 && h.limitAvoidAr.length > 0 && h.redFlagsAr.length > 0),
+    tolerance: 'Exact',
+  });
+
+  const glucMmol = convertLabValue('glucose', 126, 'toSi');
+  const glucBack = convertLabValue('glucose', glucMmol, 'toConv');
+  cases.push({
+    id: 'LAB-01', category: 'LabTools', name: 'Glucose mg/dL ↔ mmol/L Bidirectional',
+    equation: '126 mg/dL × 0.0555 ≈ 7.0 mmol/L → 126 mg/dL', expected: '6.99 / 126',
+    actual: `${glucMmol} / ${glucBack}`,
+    passed: approx(glucMmol, 6.99, 0.05) && approx(glucBack, 126, 2),
+    tolerance: '±0.05',
+  });
+
+  const a1cMmol = convertHba1c(6.5, 'pctToMmol');
+  const a1cBack = convertHba1c(a1cMmol, 'mmolToPct');
+  cases.push({
+    id: 'A1C-01', category: 'LabTools', name: 'HbA1c NGSP % ↔ IFCC mmol/mol',
+    equation: '6.5% → 48 mmol/mol → 6.5%', expected: '48 / 6.5%',
+    actual: `${a1cMmol} / ${a1cBack}%`,
+    passed: a1cMmol === 48 && approx(a1cBack, 6.5, 0.1),
+    tolerance: '±0.1%',
+  });
+
+  const ulSafe = checkSupplementUl('vit_d', 2000);
+  const ulExceed = checkSupplementUl('zinc', 60);
+  cases.push({
+    id: 'UL-01', category: 'LabTools', name: 'Supplement Tolerable Upper Limit (UL)',
+    equation: 'Vit D 2000 IU = safe (50%); Zinc 60 mg = exceeds (150%)', expected: 'safe / exceeds',
+    actual: `${ulSafe.status} (${ulSafe.pctOfUl}%) / ${ulExceed.status} (${ulExceed.pctOfUl}%)`,
+    passed: ulSafe.status === 'safe' && ulSafe.pctOfUl === 50 && ulExceed.status === 'exceeds' && ulExceed.pctOfUl === 150,
+    tolerance: 'Exact',
+  });
+
+  // 14. Auto-Weekly Plan, Grocery Aggregator, Templates & WhatsApp
+  const autoWeek = generateAutoWeeklyPlan({ targetKcal: 1800, allergiesText: 'peanut, shellfish' });
+  const day0Kcal = [...autoWeek[0].breakfast, ...autoWeek[0].lunch, ...autoWeek[0].dinner, ...autoWeek[0].snack].reduce((s, x) => s + x.kcal, 0);
+  cases.push({
+    id: 'WMP-01', category: 'WeeklyPlanner', name: '7-Day Auto-Generator Target Accuracy',
+    equation: '7 days generated, day-1 kcal ≈ 1800 (±250)', expected: '7 days / ~1800 kcal',
+    actual: `${autoWeek.length} days / ${day0Kcal} kcal`,
+    passed: autoWeek.length === 7 && Math.abs(day0Kcal - 1800) <= 250,
+    tolerance: '±250 kcal',
+  });
+
+  const aggGroc = extractGroceryFromWeeklyPlan(autoWeek, 'ar');
+  cases.push({
+    id: 'WMP-02', category: 'WeeklyPlanner', name: 'Grocery List Extracted from 7-Day Plan',
+    equation: 'Unique aggregated items ≥ 8 with positive grams', expected: '≥8 items',
+    actual: `${aggGroc.length} items`,
+    passed: aggGroc.length >= 8 && aggGroc.every((g) => g.totalGrams > 0 && g.occurrences >= 1),
+    tolerance: 'Exact',
+  });
+
+  cases.push({
+    id: 'TPL-01', category: 'WeeklyPlanner', name: 'Built-In Clinical Diet Templates',
+    equation: '4 reusable condition templates', expected: '4 templates',
+    actual: `${BUILTIN_DIET_TEMPLATES.length} templates`,
+    passed: BUILTIN_DIET_TEMPLATES.length === 4,
+    tolerance: 'Exact',
+  });
+
+  const waMsg = renderWhatsAppMessage(WHATSAPP_TEMPLATES[0].bodyAr, { name: 'أحمد', clinic: 'عيادة النور', date: '2026-12-22', time: '12:00' });
+  const waHref = buildWhatsAppUrl('+20 100 123 4567', waMsg);
+  cases.push({
+    id: 'WA-01', category: 'WhatsApp', name: 'WhatsApp Template Interpolation & URL',
+    equation: 'Tokens replaced & clean wa.me/201001234567 URL', expected: 'No {token} left',
+    actual: waHref.slice(0, 32),
+    passed: !waMsg.includes('{name}') && waMsg.includes('أحمد') && waHref.startsWith('https://wa.me/201001234567?text='),
+    tolerance: 'Exact',
+  });
+
+  // Reverse Dieting & Maintenance Planner
+  const revPlan = buildReverseDietPlan({
+    startKcal: 1400,
+    maintenanceKcal: 2000,
+    weeklyStepKcal: 100,
+    weightKg: 70,
+    maxWeeks: 12,
+  });
+  cases.push({
+    id: 'REV-01', category: 'ReverseDiet', name: 'Progressive Calorie Ramp 1400 → 2000 kcal',
+    equation: 'Week 1 = 1400, +100/wk, reaches 2000 kcal at Week 7', expected: '1400 -> 2000 at W7',
+    actual: `${revPlan[0]?.targetKcal} -> ${revPlan[6]?.targetKcal} (${revPlan.length} wks)`,
+    passed: revPlan.length >= 7 && revPlan[0].targetKcal === 1400 && revPlan[6].targetKcal === 2000 && revPlan[revPlan.length - 1].targetKcal === 2000,
+    tolerance: 'Exact',
+  });
+
+  cases.push({
+    id: 'REV-02', category: 'ReverseDiet', name: 'Reverse Diet Protein Floor & Macro Consistency',
+    equation: 'Every week protein ≥ 60g, carbs ≥ 0g, fat ≥ 35g', expected: 'All weeks valid',
+    actual: revPlan.every((w) => w.proteinG >= 60 && w.fatG >= 35 && w.carbsG >= 0) ? 'Valid' : 'Invalid',
+    passed: revPlan.every((w) => w.proteinG >= 60 && w.fatG >= 35 && w.carbsG >= 0),
+    tolerance: 'Exact',
+  });
+
+  // Daily Medication & Supplement Timing Scheduler
+  const medSched = buildDailyMedSchedule([
+    { name: 'Levothyroxine', dose: '50 mcg', kind: 'medication' },
+    { name: 'Iron', dose: '65 mg', kind: 'supplement' },
+    { name: 'Calcium', dose: '500 mg', kind: 'supplement' },
+    { name: 'Magnesium', dose: '300 mg', kind: 'supplement' },
+    { name: 'Vitamin D3', dose: '2000 IU', kind: 'supplement' },
+  ]);
+  const slotOf = (name: string) => medSched.schedule.find((s) => s.name === name)?.slot;
+  cases.push({
+    id: 'MED-01', category: 'MedScheduler', name: 'Thyroid Fasting & Iron/Calcium Auto-Separation',
+    equation: 'Levothyroxine=fasting, Iron=breakfast, Calcium=dinner, Mg=bedtime', expected: 'Proper separation',
+    actual: `T4=${slotOf('Levothyroxine')}, Fe=${slotOf('Iron')}, Ca=${slotOf('Calcium')}, Mg=${slotOf('Magnesium')}`,
+    passed: slotOf('Levothyroxine') === 'fasting' && slotOf('Iron') === 'breakfast' && slotOf('Calcium') === 'dinner' && slotOf('Magnesium') === 'bedtime' && slotOf('Vitamin D3') === 'lunch',
+    tolerance: 'Exact',
+  });
+
+  cases.push({
+    id: 'MED-02', category: 'MedScheduler', name: 'Thyroid + Iron + Calcium Conflict Alerts',
+    equation: '1 high (thyroid) + 1 moderate (iron/calcium) alert', expected: '2 alerts (high+moderate)',
+    actual: `${medSched.conflicts.length} alerts (${medSched.conflicts.map((c) => c.severity).join(',')})`,
+    passed: medSched.conflicts.length === 2 && medSched.conflicts.some((c) => c.severity === 'high') && medSched.conflicts.some((c) => c.severity === 'moderate'),
+    tolerance: 'Exact',
   });
 
   return cases;
