@@ -1,39 +1,57 @@
 @echo off
 title Medical Diet Calculator Professional - Launcher
-setlocal enabledelayedexpansion
-for %%I in ("%~dp0..") do set "APP_ROOT=%%~fI"
-cd /d "%APP_ROOT%"
+setlocal disabledelayedexpansion
+
+set "SCRIPT_DIR=%~dp0"
+if "%SCRIPT_DIR:~-1%"=="\" set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
+
+rem Locate APP_ROOT robustly:
+rem 1) Standard layout: <APP_ROOT>\windows\START.bat
+rem 2) Root layout:     <APP_ROOT>\START.bat
+rem 3) Copied to Desktop: fall back to default installed folder in %LOCALAPPDATA%
+set "APP_ROOT="
+for %%I in ("%~dp0..") do set "CANDIDATE_PARENT=%%~fI"
+if "%CANDIDATE_PARENT:~-1%"=="\" set "CANDIDATE_PARENT=%CANDIDATE_PARENT:~0,-1%"
+
+if exist "%CANDIDATE_PARENT%\dist\index.html" set "APP_ROOT=%CANDIDATE_PARENT%"
+if not defined APP_ROOT if exist "%CANDIDATE_PARENT%\package.json" if exist "%CANDIDATE_PARENT%\server.ts" set "APP_ROOT=%CANDIDATE_PARENT%"
+if not defined APP_ROOT if exist "%SCRIPT_DIR%\dist\index.html" set "APP_ROOT=%SCRIPT_DIR%"
+if not defined APP_ROOT if exist "%SCRIPT_DIR%\package.json" if exist "%SCRIPT_DIR%\server.ts" set "APP_ROOT=%SCRIPT_DIR%"
+if not defined APP_ROOT if exist "%LOCALAPPDATA%\Programs\MedicalDietCalculatorPro\dist\index.html" set "APP_ROOT=%LOCALAPPDATA%\Programs\MedicalDietCalculatorPro"
+if not defined APP_ROOT set "APP_ROOT=%CANDIDATE_PARENT%"
+
+cd /d "%APP_ROOT%" 2>nul
+
+rem Check if user launched START.bat directly from inside a ZIP archive (Windows Temp extraction)
+echo "%SCRIPT_DIR%" | findstr /i "\Temp\Temp" >nul 2>nul
+if not errorlevel 1 (
+  if not exist "%APP_ROOT%\dist\index.html" (
+    echo.
+    echo [ERROR] You opened START.bat directly from inside a ZIP archive!
+    echo Please RIGHT-CLICK the ZIP file, choose "Extract All...",
+    echo then open the extracted folder and run windows\START.bat.
+    if not defined CI pause
+    exit /b 1
+  )
+)
+
+set "WIN_DIR=%APP_ROOT%\windows"
+if not exist "%WIN_DIR%\START.bat" set "WIN_DIR=%SCRIPT_DIR%"
 
 set "NODE_ENV=production"
 if not defined PORT set "PORT=3000"
 
 rem Optional user override file: windows\port.txt
-if exist "%~dp0port.txt" (
-  set /p PORT=<"%~dp0port.txt"
-  set "PORT=!PORT: =!"
-  set "PORT=!PORT:	=!"
+if exist "%WIN_DIR%\port.txt" (
+  for /f "usebackq tokens=1" %%P in ("%WIN_DIR%\port.txt") do set "PORT=%%P"
 )
-
-rem Use persistent AppData folder when installed, or local data folder in Portable mode
-if exist "%~dp0.installed" (
-  set "DATA_DIR=%LOCALAPPDATA%\MedicalDietCalculatorPro\data"
-  set "BACKUP_DIR=%LOCALAPPDATA%\MedicalDietCalculatorPro\backups"
-) else (
-  set "DATA_DIR=%APP_ROOT%\data"
-  set "BACKUP_DIR=%APP_ROOT%\backups"
-)
-
-if not exist "%DATA_DIR%" mkdir "%DATA_DIR%"
-if not exist "%BACKUP_DIR%" mkdir "%BACKUP_DIR%"
-set "SQLITE_DB_PATH=%DATA_DIR%\mdcp.sqlite"
-set "LOG_FILE=%DATA_DIR%\server.log"
-set "ERR_LOG_FILE=%DATA_DIR%\server.err.log"
-set "PID_FILE=%DATA_DIR%\server.pid"
 
 rem Resolve Node.js binary FIRST (bundled portable runtime preferred)
 set "NODE_BIN="
-if exist "%~dp0runtime\node.exe" (
-  set "NODE_BIN=%~dp0runtime\node.exe"
+if exist "%WIN_DIR%\runtime\node.exe" (
+  set "NODE_BIN=%WIN_DIR%\runtime\node.exe"
+) else if exist "%SCRIPT_DIR%\runtime\node.exe" (
+  set "NODE_BIN=%SCRIPT_DIR%\runtime\node.exe"
 ) else (
   if exist "%ProgramFiles%\nodejs\node.exe" set "PATH=%ProgramFiles%\nodejs;%PATH%"
   if exist "%ProgramFiles(x86)%\nodejs\node.exe" set "PATH=%ProgramFiles(x86)%\nodejs;%PATH%"
@@ -43,11 +61,11 @@ if exist "%~dp0runtime\node.exe" (
   )
 )
 
-rem Ensure production build artifacts exist (or build from source if running from repo)
+rem Ensure all required production runtime files exist (or build from source if running from repo)
 if not exist "%APP_ROOT%\dist\index.html" goto :CHECK_SOURCE_BUILD
 if not exist "%APP_ROOT%\dist\server.mjs" goto :CHECK_SOURCE_BUILD
 if not exist "%APP_ROOT%\node_modules\express\package.json" goto :CHECK_SOURCE_BUILD
-goto :CHECK_NODE
+goto :PREPARE_DATA
 
 :CHECK_SOURCE_BUILD
 if not exist "%APP_ROOT%\package.json" goto :MISSING_DIST
@@ -67,7 +85,8 @@ call npm run build:all
 if errorlevel 1 goto :BUILD_FAILED
 if not exist "%APP_ROOT%\dist\index.html" goto :BUILD_FAILED
 if not exist "%APP_ROOT%\dist\server.mjs" goto :BUILD_FAILED
-goto :CHECK_NODE
+if not exist "%APP_ROOT%\node_modules\express\package.json" goto :BUILD_FAILED
+goto :PREPARE_DATA
 
 :BUILD_FAILED
 echo.
@@ -85,18 +104,50 @@ exit /b 1
 
 :MISSING_DIST
 echo.
-echo [ERROR] Missing required runtime files (dist\index.html, dist\server.mjs, or node_modules\express).
-echo Please reinstall using the Setup EXE or extract the FULL Portable ZIP archive.
+echo [ERROR] Missing required runtime files!
+echo ------------------------------------------------------------
+echo Script folder : %SCRIPT_DIR%
+echo App root      : %APP_ROOT%
+echo ------------------------------------------------------------
+if exist "%APP_ROOT%\dist\index.html" (echo   [OK]      dist\index.html) else (echo   [MISSING] dist\index.html)
+if exist "%APP_ROOT%\dist\server.mjs" (echo   [OK]      dist\server.mjs) else (echo   [MISSING] dist\server.mjs)
+if exist "%APP_ROOT%\node_modules\express\package.json" (echo   [OK]      node_modules\express\package.json) else (echo   [MISSING] node_modules\express\package.json)
+if exist "%APP_ROOT%\node_modules\zod\package.json" (echo   [OK]      node_modules\zod\package.json) else (echo   [MISSING] node_modules\zod\package.json)
+if exist "%APP_ROOT%\package.json" (echo   [OK]      package.json) else (echo   [MISSING] package.json)
+if exist "%APP_ROOT%\server.ts" (echo   [OK]      server.ts) else (echo   [MISSING] server.ts)
+echo ------------------------------------------------------------
+echo Possible causes:
+echo   1. If you ran START.bat from inside a ZIP file: Extract All first.
+echo   2. If you copied START.bat to Desktop: delete it and run windows\CREATE_SHORTCUT.bat.
+echo   3. If dist\ or node_modules\ is missing: run windows\BUILD_EXE.bat (on source folder)
+echo      or reinstall using the complete Setup EXE / Portable ZIP.
+echo.
 if not defined CI pause
 exit /b 1
 
-:CHECK_NODE
+:PREPARE_DATA
 if not defined NODE_BIN (
   echo [ERROR] Bundled windows\runtime\node.exe was not found and Node.js is not installed on this PC.
   echo Please reinstall using the Setup EXE or install Node.js 22 LTS from https://nodejs.org/.
   if not defined CI pause
   exit /b 1
 )
+
+rem Use persistent AppData folder when installed, or local data folder in Portable mode
+if exist "%WIN_DIR%\.installed" (
+  set "DATA_DIR=%LOCALAPPDATA%\MedicalDietCalculatorPro\data"
+  set "BACKUP_DIR=%LOCALAPPDATA%\MedicalDietCalculatorPro\backups"
+) else (
+  set "DATA_DIR=%APP_ROOT%\data"
+  set "BACKUP_DIR=%APP_ROOT%\backups"
+)
+
+if not exist "%DATA_DIR%" mkdir "%DATA_DIR%"
+if not exist "%BACKUP_DIR%" mkdir "%BACKUP_DIR%"
+set "SQLITE_DB_PATH=%DATA_DIR%\mdcp.sqlite"
+set "LOG_FILE=%DATA_DIR%\server.log"
+set "ERR_LOG_FILE=%DATA_DIR%\server.err.log"
+set "PID_FILE=%DATA_DIR%\server.pid"
 
 rem Check if server is already listening on http://127.0.0.1:%PORT%
 call :CHECK_HEALTH
@@ -120,16 +171,18 @@ if errorlevel 1 (
 )
 
 set "READY=0"
+setlocal enabledelayedexpansion
 for /l %%I in (1,1,30) do (
   call :CHECK_HEALTH
   if "!HEALTH_OK!"=="1" (
     set "READY=1"
-    goto :SERVER_READY
+    goto :AFTER_WAIT
   )
   ping -n 2 127.0.0.1 >nul
 )
+:AFTER_WAIT
+endlocal & set "READY=%READY%"
 
-:SERVER_READY
 if "%READY%"=="0" (
   echo.
   echo [ERROR] Server did not start within 30 seconds on port %PORT%.

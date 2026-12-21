@@ -178,9 +178,9 @@ echo [6/7] Creating Portable ZIP package without .installed marker...
 if exist "%STAGE%\windows\.installed" del /f /q "%STAGE%\windows\.installed" >nul 2>nul
 set "PORTABLE_ZIP=%OUTDIR%\MedicalDietCalculatorPro_Portable_%VERSION%.zip"
 if exist "%PORTABLE_ZIP%" del /f /q "%PORTABLE_ZIP%"
-powershell -NoProfile -Command "$ErrorActionPreference='Stop'; Compress-Archive -Path '%STAGE%\*' -DestinationPath '%PORTABLE_ZIP%' -CompressionLevel Optimal"
+powershell -NoProfile -Command "$ErrorActionPreference='Stop'; Compress-Archive -Path '%STAGE%\*' -DestinationPath '%PORTABLE_ZIP%' -CompressionLevel Optimal; Add-Type -AssemblyName System.IO.Compression.FileSystem; $z=[IO.Compression.ZipFile]::OpenRead((Resolve-Path '%PORTABLE_ZIP%').Path); try { $entries=$z.Entries | ForEach-Object { $_.FullName.Replace('\','/') }; $req=@('dist/index.html','dist/server.mjs','dist/favicon.ico','windows/runtime/node.exe','windows/app-icon.ico','windows/START.bat','windows/CREATE_SHORTCUT.bat','node_modules/express/package.json','node_modules/zod/package.json'); foreach($r in $req){ if($entries -notcontains $r){ throw ('Missing inside ZIP: ' + $r) } } Write-Host ('ZIP verified: ' + $entries.Count + ' files OK') } finally { $z.Dispose() }"
 if errorlevel 1 (
-  echo [ERROR] Failed to create Portable ZIP archive.
+  echo [ERROR] Failed to create or verify Portable ZIP archive.
   goto :FAIL
 )
 echo Created: %PORTABLE_ZIP%
