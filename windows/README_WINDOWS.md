@@ -4,8 +4,7 @@
 النسخة الناتجة (سواء ملف التثبيت `MedicalDietCalculatorPro_Setup_1.0.0.exe` أو ملف الـ Portable `MedicalDietCalculatorPro_Portable_1.0.0.zip`) تحتوي بداخلها على:
 - بيئة التشغيل الكاملة **Node.js 22 LTS (x64)** داخل `windows\runtime\node.exe` (مع SQLite مدمج بدون الحاجة لـ Electron أو Python أو VC++ Redistributable).
 - الواجهة الجاهزة للإنتاج (`dist\index.html` وكل ملفات CSS/JS والصور).
-- خادم REST API المجمّع (`dist\server.mjs`).
-- مكتبات التشغيل الفعلية فقط (`node_modules\express` و `node_modules\zod`).
+- خادم REST API مدمج بالكامل في ملف واحد (`dist\server.mjs`) بدون الحاجة إلى مجلد `node_modules` أو `package.json`.
 - أيقونة ويندوز حقيقية متعددة الدقة (`windows\app-icon.ico` — مقاسات 16 إلى 256 بكسل).
 - أدوات الإدارة: `START.bat` و `STOP.bat` و `BACKUP.bat` و `RESTORE.bat` و `CREATE_SHORTCUT.bat`.
 

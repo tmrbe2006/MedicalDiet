@@ -1,6 +1,6 @@
 @echo off
 title Build Medical Diet Calculator Professional - EXE and Portable ZIP
-setlocal enabledelayedexpansion
+setlocal disabledelayedexpansion
 for %%I in ("%~dp0..") do set "APP_ROOT=%%~fI"
 cd /d "%APP_ROOT%"
 
@@ -31,7 +31,7 @@ if errorlevel 1 (
   goto :FAIL
 )
 
-echo [1/7] Installing build dependencies, running tests, and building...
+echo [1/6] Installing build dependencies, running tests, and building self-contained bundle...
 call npm install --no-audit --no-fund
 if errorlevel 1 (
   echo [ERROR] npm install failed.
@@ -49,7 +49,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo [2/7] Ensuring portable Node.js %NODE_VER% Windows x64 is bundled...
+echo [2/6] Ensuring portable Node.js %NODE_VER% Windows x64 is bundled...
 set "NEED_NODE=1"
 if exist "windows\runtime\node.exe" (
   for %%F in ("windows\runtime\node.exe") do (
@@ -78,7 +78,7 @@ for %%F in ("windows\runtime\node.exe") do (
 
 :STAGE_FILES
 echo.
-echo [3/7] Staging clean self-contained Windows bundle...
+echo [3/6] Staging zero-node_modules self-contained Windows bundle...
 if exist "%STAGE%" rmdir /s /q "%STAGE%"
 if not exist "%OUTDIR%" mkdir "%OUTDIR%"
 mkdir "%STAGE%\windows\runtime"
@@ -108,26 +108,8 @@ if errorlevel 1 goto :FAIL
 if exist "docs" xcopy /e /i /y "docs" "%STAGE%\docs" >nul
 if exist ".env.example" copy /y ".env.example" "%STAGE%\.env.example" >nul
 
-rem Write minimal runtime-only package.json containing express and zod
-node -e "const fs=require('fs'), path=require('path'); const pkg=JSON.parse(fs.readFileSync('package.json','utf8')); const deps={express:pkg.dependencies.express,zod:pkg.dependencies.zod}; if(!deps.express||!deps.zod){throw new Error('Missing express or zod in root package.json');} fs.writeFileSync(path.join(process.env.STAGE,'package.json'), JSON.stringify({name:'medical-diet-calculator-pro',version:process.env.VERSION,private:true,type:'module',dependencies:deps}, null, 2));"
-if errorlevel 1 (
-  echo [ERROR] Failed to generate minimal runtime package.json.
-  goto :FAIL
-)
-
 echo.
-echo [4/7] Installing minimal runtime dependencies - express and zod...
-pushd "%STAGE%"
-call npm install --omit=dev --ignore-scripts --no-audit --no-fund
-set "NPM_ERR=%ERRORLEVEL%"
-popd
-if not "%NPM_ERR%"=="0" (
-  echo [ERROR] Failed to install runtime dependencies inside stage.
-  goto :FAIL
-)
-
-echo.
-echo [5/7] Verifying staged self-contained package...
+echo [4/6] Verifying staged self-contained package (ZERO node_modules required)...
 for %%P in (
   "%STAGE%\dist\index.html"
   "%STAGE%\dist\server.mjs"
@@ -143,8 +125,6 @@ for %%P in (
   "%STAGE%\windows\RESTORE.bat"
   "%STAGE%\windows\backup.mjs"
   "%STAGE%\windows\README_WINDOWS.md"
-  "%STAGE%\node_modules\express\package.json"
-  "%STAGE%\node_modules\zod\package.json"
 ) do (
   if not exist %%P (
     echo [ERROR] Missing required release file: %%P
@@ -152,10 +132,10 @@ for %%P in (
   )
 )
 
-rem Verify bundled dist\server.mjs only imports packages present in stage\package.json
-node -e "const fs=require('fs'); const src=fs.readFileSync(process.env.STAGE+'/dist/server.mjs','utf8'); const pkg=JSON.parse(fs.readFileSync(process.env.STAGE+'/package.json','utf8')); const allowed=new Set(Object.keys(pkg.dependencies)); const matches=[...src.matchAll(/from\s+[\x22']([^\x22']+)[\x22']/g)].map(m=>m[1]); const missing=[...new Set(matches.filter(s=>!s.startsWith('node:')&&!s.startsWith('.')&&!allowed.has(s)))]; if(missing.length){console.error('Missing staged runtime packages:',missing);process.exit(1);} console.log('Bundle imports verified:',matches.length,'statements OK');"
+rem Verify bundled dist\server.mjs has ZERO external runtime npm imports (only node:* built-ins)
+node -e "const fs=require('fs'); const src=fs.readFileSync(process.env.STAGE+'/dist/server.mjs','utf8'); const matches=[...src.matchAll(/^import\b[^;\n]*\bfrom\s+[\x22']([^\x22']+)[\x22']/gm)].map(m=>m[1]); const bad=[...new Set(matches.filter(s=>!s.startsWith('node:')))]; if(bad.length){console.error('External non-builtin imports found:',bad);process.exit(1);} console.log('Self-contained imports verified:',matches.length,'node:* built-ins only (ZERO node_modules needed)');"
 if errorlevel 1 (
-  echo [ERROR] dist\server.mjs references packages missing from staged runtime.
+  echo [ERROR] dist\server.mjs is not self-contained.
   goto :FAIL
 )
 
@@ -164,21 +144,18 @@ if errorlevel 1 (
   echo [ERROR] Bundled node.exe failed syntax check on dist\server.mjs.
   goto :FAIL
 )
-pushd "%STAGE%"
-"windows\runtime\node.exe" --no-warnings -e "import('express').then(()=>import('zod')).then(()=>import('node:sqlite')).then(()=>console.log('Runtime imports OK: express, zod, node:sqlite'))"
-set "IMP_ERR=%ERRORLEVEL%"
-popd
-if not "%IMP_ERR%"=="0" (
-  echo [ERROR] Runtime import verification failed inside stage.
+"%STAGE%\windows\runtime\node.exe" --no-warnings -e "import('node:sqlite').then(()=>console.log('Bundled node:sqlite OK'))"
+if errorlevel 1 (
+  echo [ERROR] Bundled node.exe does not support node:sqlite.
   goto :FAIL
 )
 
 echo.
-echo [6/7] Creating Portable ZIP package without .installed marker...
+echo [5/6] Creating Portable ZIP package without .installed marker...
 if exist "%STAGE%\windows\.installed" del /f /q "%STAGE%\windows\.installed" >nul 2>nul
 set "PORTABLE_ZIP=%OUTDIR%\MedicalDietCalculatorPro_Portable_%VERSION%.zip"
 if exist "%PORTABLE_ZIP%" del /f /q "%PORTABLE_ZIP%"
-powershell -NoProfile -Command "$ErrorActionPreference='Stop'; Compress-Archive -Path '%STAGE%\*' -DestinationPath '%PORTABLE_ZIP%' -CompressionLevel Optimal; Add-Type -AssemblyName System.IO.Compression.FileSystem; $z=[IO.Compression.ZipFile]::OpenRead((Resolve-Path '%PORTABLE_ZIP%').Path); try { $entries=$z.Entries | ForEach-Object { $_.FullName.Replace('\','/') }; $req=@('dist/index.html','dist/server.mjs','dist/favicon.ico','windows/runtime/node.exe','windows/app-icon.ico','windows/START.bat','windows/CREATE_SHORTCUT.bat','node_modules/express/package.json','node_modules/zod/package.json'); foreach($r in $req){ if($entries -notcontains $r){ throw ('Missing inside ZIP: ' + $r) } } Write-Host ('ZIP verified: ' + $entries.Count + ' files OK') } finally { $z.Dispose() }"
+powershell -NoProfile -Command "$ErrorActionPreference='Stop'; Compress-Archive -Path '%STAGE%\*' -DestinationPath '%PORTABLE_ZIP%' -CompressionLevel Optimal; Add-Type -AssemblyName System.IO.Compression.FileSystem; $z=[IO.Compression.ZipFile]::OpenRead((Resolve-Path '%PORTABLE_ZIP%').Path); try { $entries=$z.Entries | ForEach-Object { $_.FullName.Replace('\','/') }; $req=@('dist/index.html','dist/server.mjs','dist/favicon.ico','windows/runtime/node.exe','windows/app-icon.ico','windows/START.bat','windows/CREATE_SHORTCUT.bat'); foreach($r in $req){ if($entries -notcontains $r){ throw ('Missing inside ZIP: ' + $r) } } Write-Host ('ZIP verified: ' + $entries.Count + ' files OK (zero node_modules needed)') } finally { $z.Dispose() }"
 if errorlevel 1 (
   echo [ERROR] Failed to create or verify Portable ZIP archive.
   goto :FAIL
@@ -186,7 +163,7 @@ if errorlevel 1 (
 echo Created: %PORTABLE_ZIP%
 
 echo.
-echo [7/7] Compiling Windows Setup EXE with Inno Setup 6...
+echo [6/6] Compiling Windows Setup EXE with Inno Setup 6...
 echo installed> "%STAGE%\windows\.installed"
 
 set "ISCC="
@@ -204,7 +181,7 @@ if errorlevel 1 (
 
 echo.
 echo ============================================================================
-echo  SUCCESS! Both self-contained Windows releases are ready:
+echo  SUCCESS! Both self-contained zero-node_modules Windows releases are ready:
 for %%F in ("%PORTABLE_ZIP%") do echo   Portable ZIP : %%~fF - %%~zF bytes
 for %%F in ("%OUTDIR%\MedicalDietCalculatorPro_Setup_%VERSION%.exe") do echo   Setup EXE    : %%~fF - %%~zF bytes
 echo ============================================================================

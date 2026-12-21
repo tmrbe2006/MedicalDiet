@@ -61,10 +61,19 @@ if exist "%WIN_DIR%\runtime\node.exe" (
   )
 )
 
-rem Ensure all required production runtime files exist (or build from source if running from repo)
+rem Ensure built frontend and server exist (NO node_modules or package.json needed for self-contained dist\server.mjs!)
 if not exist "%APP_ROOT%\dist\index.html" goto :CHECK_SOURCE_BUILD
 if not exist "%APP_ROOT%\dist\server.mjs" goto :CHECK_SOURCE_BUILD
-if not exist "%APP_ROOT%\node_modules\express\package.json" goto :CHECK_SOURCE_BUILD
+
+rem Detect legacy externalized dist\server.mjs that still requires node_modules\express
+set "NEEDS_EXTERNAL_EXPRESS=0"
+findstr /r /c:"from [\"']express[\"']" "%APP_ROOT%\dist\server.mjs" >nul 2>nul
+if not errorlevel 1 (
+  if not exist "%APP_ROOT%\node_modules\express\package.json" (
+    set "NEEDS_EXTERNAL_EXPRESS=1"
+  )
+)
+if "%NEEDS_EXTERNAL_EXPRESS%"=="1" goto :CHECK_SOURCE_BUILD
 goto :PREPARE_DATA
 
 :CHECK_SOURCE_BUILD
@@ -74,18 +83,17 @@ if not defined NODE_BIN goto :MISSING_NODE_FOR_BUILD
 where npm >nul 2>nul
 if errorlevel 1 goto :MISSING_NODE_FOR_BUILD
 
-echo First run from source folder detected. Building application files...
+echo First run from source folder detected. Building self-contained application files...
 if not exist "%APP_ROOT%\node_modules\vite\package.json" (
   echo Installing dependencies...
   call npm install --no-audit --no-fund
   if errorlevel 1 goto :BUILD_FAILED
 )
-echo Building frontend and server bundle...
+echo Building frontend and self-contained server bundle...
 call npm run build:all
 if errorlevel 1 goto :BUILD_FAILED
 if not exist "%APP_ROOT%\dist\index.html" goto :BUILD_FAILED
 if not exist "%APP_ROOT%\dist\server.mjs" goto :BUILD_FAILED
-if not exist "%APP_ROOT%\node_modules\express\package.json" goto :BUILD_FAILED
 goto :PREPARE_DATA
 
 :BUILD_FAILED
@@ -111,16 +119,19 @@ echo App root      : %APP_ROOT%
 echo ------------------------------------------------------------
 if exist "%APP_ROOT%\dist\index.html" (echo   [OK]      dist\index.html) else (echo   [MISSING] dist\index.html)
 if exist "%APP_ROOT%\dist\server.mjs" (echo   [OK]      dist\server.mjs) else (echo   [MISSING] dist\server.mjs)
-if exist "%APP_ROOT%\node_modules\express\package.json" (echo   [OK]      node_modules\express\package.json) else (echo   [MISSING] node_modules\express\package.json)
-if exist "%APP_ROOT%\node_modules\zod\package.json" (echo   [OK]      node_modules\zod\package.json) else (echo   [MISSING] node_modules\zod\package.json)
-if exist "%APP_ROOT%\package.json" (echo   [OK]      package.json) else (echo   [MISSING] package.json)
-if exist "%APP_ROOT%\server.ts" (echo   [OK]      server.ts) else (echo   [MISSING] server.ts)
+if "%NEEDS_EXTERNAL_EXPRESS%"=="1" (
+  echo   [LEGACY]  dist\server.mjs is an OLD build that still requires node_modules\express!
+  echo             Please rebuild using the updated windows\BUILD_EXE.bat or reinstall the new package.
+)
+if exist "%APP_ROOT%\node_modules\express\package.json" (echo   [OK]      node_modules\express\package.json ^(optional^)) else (echo   [INFO]    node_modules\express ^(not needed with new self-contained dist\server.mjs^))
+if exist "%APP_ROOT%\package.json" (echo   [OK]      package.json ^(source only^)) else (echo   [INFO]    package.json ^(not needed for packaged release^))
+if exist "%APP_ROOT%\server.ts" (echo   [OK]      server.ts ^(source only^)) else (echo   [INFO]    server.ts ^(not needed for packaged release^))
 echo ------------------------------------------------------------
 echo Possible causes:
 echo   1. If you ran START.bat from inside a ZIP file: Extract All first.
 echo   2. If you copied START.bat to Desktop: delete it and run windows\CREATE_SHORTCUT.bat.
-echo   3. If dist\ or node_modules\ is missing: run windows\BUILD_EXE.bat (on source folder)
-echo      or reinstall using the complete Setup EXE / Portable ZIP.
+echo   3. If dist\server.mjs is an old build without node_modules: rebuild with the new
+echo      windows\BUILD_EXE.bat (produces a 100%% self-contained single-file server).
 echo.
 if not defined CI pause
 exit /b 1
