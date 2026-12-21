@@ -1,0 +1,859 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>الدليل الشامل لاستخدام Medical Diet Calculator Professional</title>
+  <style>
+    :root {
+      --bg: #f5f7f9;
+      --surface: #ffffff;
+      --border: #d9e2ec;
+      --text: #102a43;
+      --muted: #486581;
+      --accent: #0f766e;
+      --accent-soft: #e6f4f1;
+      --code-bg: #eef2f6;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.75;
+      font-size: 15px;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 2px 10px rgba(16, 42, 67, 0.05);
+    }
+    .brand {
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--accent);
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .search-input {
+      width: 260px;
+      max-width: 100%;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--text);
+      background: #f8fafc;
+    }
+    .search-input:focus {
+      outline: 2px solid var(--accent);
+      background: #fff;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--accent);
+      background: var(--accent);
+      color: #fff;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:hover { opacity: 0.92; }
+    .container {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 28px 20px 60px;
+    }
+    .hero {
+      background: linear-gradient(135deg, #0f766e 0%, #115e59 100%);
+      color: #ffffff;
+      border-radius: 16px;
+      padding: 32px 28px;
+      margin-bottom: 24px;
+      box-shadow: 0 10px 28px rgba(15, 118, 110, 0.16);
+    }
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: 26px;
+      line-height: 1.35;
+    }
+    .hero p {
+      margin: 0;
+      opacity: 0.92;
+      font-size: 15px;
+    }
+    .toc-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px 22px;
+      margin-bottom: 28px;
+    }
+    .toc-box h2 {
+      margin: 0 0 12px;
+      font-size: 16px;
+      color: var(--accent);
+    }
+    .toc-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      gap: 8px;
+    }
+    .toc-link {
+      display: block;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid transparent;
+    }
+    .toc-link:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .section-heading {
+      margin: 34px 0 14px;
+      padding: 10px 16px;
+      border-right: 5px solid var(--accent);
+      background: var(--accent-soft);
+      border-radius: 8px;
+      font-size: 20px;
+      color: var(--text);
+    }
+    .manual-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 22px;
+      margin-bottom: 14px;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    .manual-card h3 {
+      margin: 0 0 10px;
+      font-size: 17px;
+      color: var(--accent);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+    .manual-card ul, .manual-card ol {
+      margin: 8px 0;
+      padding-right: 22px;
+      padding-left: 0;
+    }
+    .manual-card li {
+      margin-bottom: 6px;
+    }
+    .sub-list {
+      margin-top: 6px;
+    }
+    code {
+      direction: ltr;
+      unicode-bidi: embed;
+      background: var(--code-bg);
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-family: Consolas, 'Courier New', monospace;
+      font-size: 13px;
+      color: #0b4f4a;
+    }
+    a { color: var(--accent); }
+    .no-results {
+      display: none;
+      text-align: center;
+      padding: 30px;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+      margin-top: 20px;
+    }
+    footer {
+      margin-top: 40px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    @media print {
+      body { background: #fff; font-size: 11.5pt; }
+      .topbar, .no-results { display: none !important; }
+      .container { max-width: 100%; padding: 0; }
+      .hero {
+        background: #0f766e !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+        box-shadow: none;
+      }
+      .manual-card {
+        border: 1px solid #cbd5e1;
+        box-shadow: none;
+        margin-bottom: 10px;
+      }
+      .section-heading {
+        page-break-after: avoid;
+        break-after: avoid;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .toc-box { page-break-after: always; break-after: page; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Medical Diet Calculator Professional — دليل الاستخدام الكامل</div>
+    <div class="controls">
+      <input
+        id="searchInput"
+        class="search-input"
+        type="search"
+        placeholder="ابحث داخل الدليل عن شاشة أو مثال..."
+        oninput="filterManual(this.value)"
+      />
+      <button type="button" class="btn" onclick="window.print()">طباعة / حفظ PDF</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <h1>الدليل الشامل لاستخدام Medical Diet Calculator Professional</h1>
+      <p>دليل عملي كامل لجميع أقسام وشاشات البرنامج (59 شاشة) مع أمثلة وحالات سريرية واقعية من البداية للنهاية.</p>
+    </section>
+
+    <nav class="toc-box" aria-label="فهرس المحتويات">
+      <h2>فهرس سريع</h2>
+      <div class="toc-grid">
+        <a class="toc-link" href="#sec-1">1. التشغيل الأول وإعداد العيادة</a>
+<a class="toc-link" href="#sec-2">2. المجموعة الأولى: الرئيسية</a>
+<a class="toc-link" href="#sec-3">3. المجموعة الثانية: التقييم السريري</a>
+<a class="toc-link" href="#sec-4">4. المجموعة الثالثة: التخطيط الغذائي</a>
+<a class="toc-link" href="#sec-5">5. المجموعة الرابعة: السجلات والمتابعة</a>
+<a class="toc-link" href="#sec-6">6. المجموعة الخامسة: التقارير والنظام</a>
+<a class="toc-link" href="#sec-7">7. أربع حالات متكاملة من البداية للنهاية</a>
+<a class="toc-link" href="#sec-8">8. أسئلة شائعة</a>
+      </div>
+    </nav>
+
+    <div id="manualBody">
+      <p><strong>دليل عملي لكل قسم وشاشة في البرنامج (59 شاشة) مع أمثلة وحالات سريرية حقيقية</strong></p>
+<h2 id="sec-1" class="section-heading">1. التشغيل الأول وإعداد العيادة</h2>
+<div class="manual-card" data-searchable="true">
+<h3 id="كيف-تبدأ-خلال-3-دقائق">كيف تبدأ خلال 3 دقائق</h3>
+<ol>
+<li><strong>على ويندوز:</strong> شغّل اختصار سطح المكتب أو ملف <code>windows\START.bat</code> (وإذا كنت تريد تحديث أيقونة سطح المكتب شغّل <code>windows\CREATE_SHORTCUT.bat</code>).</li>
+<li><strong>شاشة الإعداد الأولي:</strong> عند أول تشغيل ستُسجّل:</li>
+<ul class="sub-list">
+<li>اسم العيادة أو المركز.</li>
+<li>الاسم الكامل للمالك/الأخصائي والمؤهل العلمي (يظهر تلقائياً على التقارير المطبوعة).</li>
+<li>البريد الإلكتروني وكلمة مرور قوية (8 أحرف على الأقل).</li>
+<li>خيار إضافة 4 ملفات مرضى نموذجية عند الحاجة في البداية.</li>
+</ul>
+<li><strong>شريط المريض النشط (أعلى الشاشة):</strong> قبل فتح أي حاسبة أو مصمم وجبات، اختر المريض من القائمة المنسدلة أعلى الشاشة لتُملأ بياناته (السن، الوزن، الطول، الجنس، الأمراض، الأدوية، الحساسية) تلقائياً في معظم الشاشات.</li>
+<li><strong>تنقّل سريع في القائمة الجانبية:</strong></li>
+<ul class="sub-list">
+<li>استخدم <strong>مربع البحث</strong> أعلى القائمة للوصول لأي شاشة بالاسم العربي أو الإنجليزي.</li>
+<li>اضغط علامة <strong>الدبوس (Pin)</strong> بجانب أكثر الشاشات استخداماً لتثبيتها في <strong>المفضلة</strong>.</li>
+<li>اضغط على عنوان أي مجموعة لطيّها أو فتحها.</li>
+<li>بدّل اللغة بين العربية (<code>RTL</code>) والإنجليزية (<code>LTR</code>)، واختر من <strong>20 تصميماً (Skins)</strong> ووضع فاتح/داكن من الشريط العلوي أو شاشة الإدارة.</li>
+</ul>
+</ol>
+</div>
+<h2 id="sec-2" class="section-heading">2. المجموعة الأولى: الرئيسية</h2>
+<div class="manual-card" data-searchable="true">
+<h3 id="1-لوحة-التحكم-dashboard">1. لوحة التحكم (<code>Dashboard</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> نظرة لحظية على حالة العيادة (إجمالي المرضى النشطين، الحالات عالية الخطورة، مواعيد اليوم/القادمة، الزيارات الحديثة، والتنبيهات).</li>
+<li><strong>طريقة الاستخدام:</strong> افتحها أول الصباح لمراجعة الحالات المجدولة اليوم والمرضى الذين لديهم تنبيهات سريرية نشطة، واضغط مباشرة على أي مريض للانتقال لملفه.</li>
+<li><strong>مثال حالة حقيقية:</strong> صباح الاثنين يظهر في اللوحة أن «م. أحمد (مريض كلى G3b)» لديه موعد متابعة اليوم و«أ. سارة (حمل بالثلث الثاني)» لديها تنبيه أمان لمنع الحميات منخفضة السعرات. يبدأ الأخصائي بمراجعة ملفيهما قبل دخول العيادة.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="2-إدارة-المرضى-patients">2. إدارة المرضى (<code>Patients</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> السجل المركزي الكامل لكل مريض (كود المريض، البيانات الشخصية، الأمراض المزمنة، الأدوية، الحساسية، عدم التحمل الغذائي، مستوى النشاط، التدخين، النوم، حالات خاصة: حمل/رضاعة/حرج/اضطراب أكل).</li>
+<li><strong>طريقة الاستخدام:</strong> اضغط «مريض جديد»، أدخل البيانات الأساسية والطبية، وحدد الحالات الخاصة بدقة لأن النظام يعتمد عليها لتفعيل <strong>حواجز الأمان السريرية</strong>. يمكنك البحث بالاسم أو الكود أو المرض، أرشفة المريض، طباعة ملفه، أو تصدير CSV.</li>
+<li><strong>مثال حالة حقيقية:</strong> <strong>الأستاذ خالد، 48 سنة</strong>، طول 175 سم، وزن 98 كجم، مصاب بسكري نوع 2 وارتفاع ضغط ويتناول Metformin 1000mg مرتين + Lisinopril. يُسجَّل الكود <code>P-1042</code> مع تدوين حساسية من الفول السوداني ونشاط <code>light</code>. بمجرد حفظ الملف يفعّل النظام تنبيهات المتابعة الدوائية ويستبعد الفول السوداني تلقائياً من الخطط الغذائية.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="3-نقل/تصدير-ملف-مريض-patient-import/export">3. نقل/تصدير ملف مريض (<code>Patient Import/Export</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> تصدير ملف مريض كامل بصيغة <code>JSON</code> (شامل القياسات والزيارات والتحاليل والخطط) ونقله لفرع آخر أو كمبيوتر ثانٍ أو استيراده عند رجوع المريض للعيادة.</li>
+<li><strong>طريقة الاستخدام:</strong> اختر المريض ← اضغط <strong>تصدير ملف المريض JSON</strong>. وعلى الجهاز الآخر افتح نفس الشاشة ← ارفع الملف ← اضغط <strong>استيراد</strong>.</li>
+<li><strong>مثال حالة حقيقية:</strong> مريضة كانت تتابع في فرع القاهرة وانتقلت لفرع الإسكندرية؛ يتم تصدير ملفها كاملاً خلال ثانيتين وتسليمه للفرع الجديد ليُستكمل خط علاجها دون إعادة إدخال 12 زيارة و4 تحاليل سابقة.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="4-بوابة-المريض-qr-patient-qr-portal">4. بوابة المريض QR (<code>Patient QR Portal</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> توليد رابط ورمز QR مؤمّن للقراءة فقط يعرض للمريض ملخص خطته وأهدافه وأحدث متابعته على هاتفه بدون إنشاء حساب أو كلمة مرور.</li>
+<li><strong>طريقة الاستخدام:</strong> اختر المريض ← اضبط مدة الصلاحية ← اضغط <strong>إنشاء رمز QR</strong>. يمكنك إيقاف الرابط/إلغاؤه في أي وقت.</li>
+<li><strong>مثال حالة حقيقية:</strong> مريض يراجع العيادة ويفضل الاحتفاظ بنسخة على الموبايل؛ يمسح الكود بكاميرا هاتفه فتفتح له صفحته الشخصية بالقيم المحددة من الأخصائي فقط (بدون ملاحظات العيادة الداخلية أو بيانات أي مريض آخر).</li>
+</ul>
+</div>
+<h2 id="sec-3" class="section-heading">3. المجموعة الثانية: التقييم السريري</h2>
+<div class="manual-card" data-searchable="true">
+<h3 id="5-الحسابات-الجسمانية-anthropometry">5. الحسابات الجسمانية (<code>Anthropometry</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> حساب 11+ مؤشراً معيارياً: <code>BMI</code>، الوزن المثالي (<code>Devine</code> و <code>Robinson</code>)، الوزن المعدّل (<code>ABW</code>)، نسبة الخصر/الورك (<code>WHR</code>)، الخصر/الطول (<code>WHtR</code>)، مساحة سطح الجسم (<code>BSA</code> Mosteller/Du Bois)، نسبة الدهون (<code>US Navy</code>)، نسبة تغير الوزن ومعدل النزول الأسبوعي، و<strong>منحنى نمو WHO BMI-for-Age</strong> للأطفال والمراهقين (5–19 سنة).</li>
+<li><strong>طريقة الاستخدام:</strong> اختر المريض، راجع الطول والوزن ومحيط الخصر والورك والرقبة (ووزن سابق إن وجد)، ثم اضغط حفظ لتوثيق القياس في السجل.</li>
+<li><strong>مثال حالة حقيقية:</strong> <strong>طفل عمره 10 سنوات</strong>، طول 138 سم، وزن 43 كجم. بدلاً من الحكم الخاطئ بـ BMI البالغين (<code>22.6</code>)، يحوّله النظام تلقائياً إلى منحنى <strong>WHO BMI-for-age</strong> ويُظهر أنه فوق المئين 95 (<code>Obesity</code>)، فتُحدَّد خطة تعديل نمط حياة عائلية وليس حرماناً قاسياً.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="6-تحليل-inbody-وتكوين-الجسم-inbody-composition">6. تحليل InBody وتكوين الجسم (<code>InBody Composition</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> تسجيل ومقارنة قراءات أجهزة تحليل تكوين الجسم (<code>SMM</code> الكتلة العضلية، <code>BFM</code> كتلة الدهون، الدهون الحشوية <code>Visceral Fat</code>، الماء الكلي <code>TBW</code>، <code>BMR</code>، ونسبة <code>ECW/TBW</code>).</li>
+<li><strong>طريقة الاستخدام:</strong> أدخل قراءة كل جلسة بنفس توقيت اليوم وظروف الصيام، وقارن التغير بين الزيارات بالرسوم البيانية لتتأكد أن النزول من الدهون وليس من العضلات.</li>
+<li><strong>مثال حالة حقيقية:</strong> مريضة خسرت 2 كجم فقط على الميزان خلال شهر؛ لكن عند إدخال قراءة InBody الجديدة تبين أنها <strong>فقدت 3.4 كجم دهون وزادت 1.4 كجم عضلات</strong> مع انخفاض الدهون الحشوية من 13 إلى 10 — فيُطمأن المريضة وتستمر على نفس البروتين والتمرين.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="7-صور-قبل/بعد-للتقدم-progress-photos">7. صور قبل/بعد للتقدم (<code>Progress Photos</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> حفظ صور متابعة مشروطة بموافقة المريض ومقارنتها جنباً إلى جنب (قبل/بعد) لمتابعة التغير الشكلي مع الميزان.</li>
+<li><strong>طريقة الاستخدام:</strong> التقط/ارفع صورة بزاوية ثابتة مع تحديد التاريخ والزاوية (أمامي/جانبي/خلفي)، ثم اختر زيارتين للمقارنة.</li>
+<li><strong>مثال حالة حقيقية:</strong> رياضي في مرحلة «تنشيف» لاحظ ثبات الوزن عند 82 كجم لمدة 3 أسابيع؛ المقارنة البصرية مع صورة ما قبل شهرين تكشف فرقاً واضحاً في محيط الخصر وتحديد الكتفين، ما يحسّن الالتزام النفسي.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="8-احتياجات-الطاقة-energy-needs">8. احتياجات الطاقة (<code>Energy Needs</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> مقارنة <strong>8 معادلات علمية لـ BMR/REE</strong> جنباً إلى جنب (<code>Mifflin-St Jeor</code>, <code>Harris-Benedict 1919/1984</code>, <code>WHO/FAO/UNU</code>, <code>Schofield</code>, <code>Owen</code>, <code>Katch-McArdle</code>, <code>Cunningham</code>) + حساب <code>TDEE</code> حسب معامل النشاط وتحديد العجز/الفائض المستهدف.</li>
+<li><strong>طريقة الاستخدام:</strong> اختر المعادلة الأنسب لحالة المريض (مثلاً <code>Mifflin-St Jeor</code> لمعظم البالغين، <code>Katch-McArdle</code> لمن لديه نسبة دهون مقاسة دقيقة/رياضي، <code>Cunningham</code> للرياضيين ذوي الكتلة العضلية العالية)، ثم اعتمد السعرات المستهدفة.</li>
+<li><strong>مثال حالة حقيقية:</strong> <strong>أستاذة منى، 34 سنة</strong>، 86 كجم، 162 سم، نشاط خفيف (<code>1.375</code>). تعطي معادلة <code>Mifflin-St Jeor</code>: <code>BMR ≈ 1,546 kcal</code> و <code>TDEE ≈ 2,126 kcal</code>. بخصم عجز معتدل <code>500 kcal/يوم</code> يُعتمد هدف <code>1,625 kcal/يوم</code> لخسارة ~0.45 كجم/أسبوع بأمان.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="9-المغذيات-الكبرى-والدقيقة-macronutrients">9. المغذيات الكبرى والدقيقة (<code>Macronutrients</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> توزيع السعرات المعتمدة إلى بروتين وكربوهيدرات ودهون (بالجرام والنسبة المئوية و<code>g/kg</code>) مع التحقق من تطابق مجموع السعرات، بالإضافة لتقديرات الألياف والماء والصوديوم والمغذيات الدقيقة.</li>
+<li><strong>طريقة الاستخدام:</strong> اختر هدف التوزيع (متوازن، سكري منخفض الكربوهيدرات، كلى قليل البروتين، رياضي عالي البروتين، إلخ) وعدّل النسب يدوياً لمراقبة الجرامات تلقائياً.</li>
+<li><strong>مثال حالة حقيقية:</strong> لحالة منى (<code>1,625 kcal</code>، وزن 86 كجم، وزن مثالي 55 كجم): بروتين <code>25% ≈ 102g</code> (<code>1.2 g/kg</code> فعلي)، كربوهيدرات <code>45% ≈ 183g</code>، دهون <code>30% ≈ 54g</code>، ألياف <code>≥ 25–30g</code>.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="10-الفحص-والتغذية-الأنبوبية/الوريدية-screening-&-en/pn">10. الفحص والتغذية الأنبوبية/الوريدية (<code>Screening &amp; EN/PN</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> أدوات الفحص والتقييم السريري بالمستشفيات: <code>NRS-2002</code>، <code>MUST</code>، <code>MNA-SF</code>، <code>GLIM</code> (تشخيص سوء التغذية)، <code>NICE Refeeding Risk</code>، وحاسبات التغذية الأنبوبية (<code>EN</code>: معدل الضخ والماء الفاصل والبروتين) والتغذية الوريدية (<code>TPN</code>: السعرات، <code>GIR</code>، والمسار المحيطي مقابل المركزي).</li>
+<li><strong>طريقة الاستخدام:</strong> أدخل بيانات المريض المنوّم، راجع درجة الخطورة، ثم استخدم حاسبة <code>EN</code> أو <code>TPN</code> للتحقق من <code>GIR ≤ 4–5 mg/kg/min</code> وحجم السوائل والبروتين.</li>
+<li><strong>مثال حالة حقيقية:</strong> <strong>مريض 72 سنة</strong>، فقد 10% من وزنه خلال شهرين وله تناول غذائي أقل من 50% لـ 6 أيام + التهاب رئوي: يعطي <code>NRS-2002 = 5</code> (معرض للخطر، مع نقطة العمر ≥ 70)، وتصنف <code>NICE Refeeding</code> خطورته بأنها عالية فيبدأ ببروتوكول <code>600 kcal/يوم</code> مع تعويض الثيامين والإلكتروليتات ومراقبة الفوسفور.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="11-السكري-والكبد-والكلى-والحديد-diabetes-liver-&-renal">11. السكري والكبد والكلى والحديد (<code>Diabetes, Liver &amp; Renal</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> حاسبات التخصصات الدقيقة:</li>
+<ul class="sub-list">
+<li><strong>السكري:</strong> معامل الإنسولين/الكربوهيدرات (<code>ICR</code>)، حساسية الإنسولين (<code>ISF</code>)، جرعة التصحيح والوجبة (<code>Bolus</code>)، الحمل الجلايسيمي (<code>GL</code>)، مؤشرات السنسور (<code>TIR/TBR/TAR/GMI</code>).</li>
+<li><strong>الكبد:</strong> <code>FIB-4</code>، <code>Child-Pugh</code>، <code>MELD</code>، ونسبة <code>De Ritis</code>.</li>
+<li><strong>الكلى:</strong> أهداف الغسيل الدموي <code>HD</code>، <code>nPNA</code>، وحدود البروتين والسوائل والبوتاسيوم والفوسفور.</li>
+<li><strong>الدهون والحديد:</strong> معادلة <code>Sampson-NIH LDL</code> (عند ارتفاع الدهون الثلاثية <code>≥ 400</code>) و<code>Ganzoni</code> لعجز الحديد.</li>
+</ul>
+<li><strong>طريقة الاستخدام:</strong> افتح التبويب المناسب، أدخل أحدث نتائج التحاليل والوزن، واقرأ التفسير السريري الفوري.</li>
+<li><strong>مثال حالة حقيقية:</strong> مريض دهون ثلاثية <code>480 mg/dL</code>: لا يصح استخدام معادلة <code>Friedewald</code>، فيعرض النظام <code>Friedewald = غير صالحة</code> ويحسب <code>Sampson-NIH LDL</code> تلقائياً. ومريض سكري نوع 1 يأكل <code>60g كربوهيدرات</code> وسكره <code>210 mg/dL</code> (الهدف 120، <code>ICR = 10</code>، <code>ISF = 35</code>): يقترح <code>Bolus = 6 + 2.6 = 8.6 U</code>.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="12-الحالات-الخاصة-وadime-وhall-special-cases-&-adime">12. الحالات الخاصة وADIME وHall (<code>Special Cases &amp; ADIME</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> تصحيح الوزن لحالات البتر (<code>Osterkamp</code>)، الوزن الجاف مع الاستسقاء/الوذمة (<code>Ascites/Edema</code>)، الحمل والرضاعة (<code>IOM</code>)، تقدير الطول من ارتفاع الركبة (<code>Chumlea</code> لكبار السن/طريحي الفراش)، الحروق (<code>Parkland</code> و <code>Curreri</code>)، ميزان النيتروجين (<code>Nitrogen Balance</code>)، نموذج <strong>Hall الديناميكي</strong> لتوقع نزول الوزن الحقيقي مقابل الخطأ الخطي (<code>3500 kcal</code>)، وصياغة مذكرة <strong>ADIME</strong> جاهزة.</li>
+<li><strong>طريقة الاستخدام:</strong> اختر الأداة المطلوبة وأدخل القراءات، واستخدم نموذج Hall لشرح سبب «تباطؤ» النزول للمريض واقعياً.</li>
+<li><strong>مثال حالة حقيقية:</strong> رجل 90 كجم يريد عجز <code>500 kcal/يوم</code>: القاعدة القديمة تتوقع نزولاً خطياً مبالغاً فيه، بينما يُظهر نموذج <strong>Hall</strong> أن الوزن يتراجع تدريجياً ويستقر واقعياً بعد التكيف الأيضي — مما يمنع إحباط المريض.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="13-الرياضيون-والأطفال-والرضّع-sports-&-pediatrics">13. الرياضيون والأطفال والرضّع (<code>Sports &amp; Pediatrics</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> توافر الطاقة للرياضيين (<code>RED-S / Energy Availability</code>)، معدل التعرق وتعويض السوائل <code>150%</code>، دهون الجسم <code>Jackson-Pollock 3-Site</code>، النمو التعويضي للأطفال (<code>Catch-Up Growth</code>)، تصنيف <code>MUAC</code>، سوائل الأطفال (<code>Holliday-Segar</code> + الجفاف)، وحساب كمية حليب الرضّع الصناعي.</li>
+<li><strong>طريقة الاستخدام:</strong> للرياضيين أدخل الوزن الصافي وساعات التدريب ومؤشر التعرق؛ وللأطفال أدخل العمر والوزن ودرجة الجفاف أو قياس محيط منتصف العضد.</li>
+<li><strong>مثال حالة حقيقية:</strong> عدّاء وزنه 70 كجم فقد 1.0 كجم خلال ساعة تدريب وشرب 500 مليلتر خلالها: يحسب النظام معدل التعرق <code>1.5 L/ساعة</code> ويوصي بتعويض <code>150%</code> من الصافي المفقود بعد التمرين مع صوديوم.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="14-القلب-والأورام-والسمنة-ورمضان-cardio-bariatrics-&-fasting">14. القلب والأورام والسمنة ورمضان (<code>Cardio, Bariatrics &amp; Fasting</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> مؤشرات القلب والأيض (<code>LAP</code>, <code>HSI</code>, <code>MEDAS-14</code>)، نتائج جراحات السمنة (<code>%TWL</code> و <code>%EWL</code>)، فرز مرضى الأورام (<code>PG-SGA</code>)، وحاسبة تقسيم سعرات رمضان الأساسية.</li>
+<li><strong>طريقة الاستخدام:</strong> أدخل قياسات أو نتائج الاستبيان لمراقبة التحسن بعد التكميم/تحويل المسار أو لفرز مرضى الأورام للحاجة العاجلة للدعم الغذائي.</li>
+<li><strong>مثال حالة حقيقية:</strong> مريضة بعد تكميم معدة بـ 9 أشهر، وزن قبل العملية <code>120 كجم</code>، مثالي <code>60 كجم</code>، حالي <code>84 كجم</code>: يحسب البرنامج <code>%TWL = 30%</code> و <code>%EWL = 60%</code> (نتيجة ممتازة وفق المعايير العالمية).</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="15-متابعة-glp-1-والتخسيس-glp-1-support">15. متابعة GLP-1 والتخسيس (<code>GLP-1 Support</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> متابعة مرضى حقن التخسيس (<code>Semaglutide / Ozempic / Wegovy / Tirzepatide / Mounjaro</code>) مع تسجيل الجرعة، تاريخ الحقنة، الأعراض الجانبية (غثيان، إمساك، ارتجاع)، والتركيز على <strong>حد أدنى آمن من البروتين</strong> لحماية الكتلة العضلية.</li>
+<li><strong>طريقة الاستخدام:</strong> سجّل كل جرعة أسبوعية ووزن المريض والأعراض، واضغط على التنبيهات لتعديل حجم الوجبات وتوزيع السوائل.</li>
+<li><strong>مثال حالة حقيقية:</strong> مريضة على <code>Semaglutide 1.0 mg</code> تتناول فقط <code>850 kcal</code> بسبب الغثيان وتشعر بضعف عام: يظهر تنبيه بانخفاض البروتين والسوائل، فيُقترح تقسيم الطعام إلى 5 وجبات صغيرة باردة/خفيفة الدسم غنية بالبروتين السهل الهضم لمنع هزل العضلات.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="16-التثبيت-ورفع-السعرات-reverse-dieting">16. التثبيت ورفع السعرات (<code>Reverse Dieting</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> بناء جدول أسبوعي تدريجي لرفع السعرات من حمية منخفضة إلى مستوى التثبيت (<code>Maintenance</code>) دون ارتداد سريع في الوزن.</li>
+<li><strong>طريقة الاستخدام:</strong> أدخل السعرات الحالية، السعرات المستهدفة (مثلاً من <code>1,400</code> إلى <code>2,000</code>)، ومقدار الزيادة الأسبوعية (<code>+50 إلى +100 kcal/أسبوع</code>) ليولّد البرنامج خطة الأسابيع مع ثبات البروتين.</li>
+<li><strong>مثال حالة حقيقية:</strong> مريضة وصلت لوزنها المثالي على <code>1,400 kcal/يوم</code> وتخاف من زيادة الوزن عند العودة للأكل الطبيعي؛ يُنشأ لها جدول من 7 أسابيع يرفع السعرات تدريجياً حتى <code>2,000 kcal</code> مع متابعة الوزن كل أسبوعين.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="17-حاسبة-الماء-والإلكتروليت-hydration-&-electrolytes">17. حاسبة الماء والإلكتروليت (<code>Hydration &amp; Electrolytes</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> حساب الاحتياج اليومي من الماء حسب الوزن والنشاط والطقس مع <strong>سقف أمان تلقائي</strong> لمرضى الكلى/قصور القلب، وحساب تعويض الإلكتروليتات.</li>
+<li><strong>طريقة الاستخدام:</strong> أدخل الوزن، مدة التمرين، حرارة الجو، وفعل خيار «تحديد سوائل طبي» إن وجد.</li>
+<li><strong>مثال حالة حقيقية:</strong> مريض كلى وزن 75 كجم لديه قيد سوائل <code>1,500 mL</code>: حتى لو ارتفعت الحرارة، يقيّد النظام التوصية عند <code>≤ 1,500 mL/يوم</code> بدلاً من القيمة العادية (<code>&gt; 2,500 mL</code>).</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="18-تقييم-النوم-والتوتر-sleep-&-stress">18. تقييم النوم والتوتر (<code>Sleep &amp; Stress</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> تقييم جودة النوم وعدد مرات الاستيقاظ ومقياس التوتر العلمي <strong><code>PSS-4</code></strong> (مع العكس التلقائي لأسئلة التقييم الإيجابية!) وتأثيرهما على الشهية والالتزام.</li>
+<li><strong>طريقة الاستخدام:</strong> أجب مع المريض على 4 أسئلة عن آخر شهر وساعات النوم، لتحصل على درجة التوتر (<code>low / moderate / high</code>) وتوصيات عملية قبل تعديل السعرات.</li>
+<li><strong>مثال حالة حقيقية:</strong> موظف ينام 5 ساعات ويستيقظ 3 مرات يومياً بدرجة <code>PSS-4 = 16 (مرتفع)</code>؛ بدلاً من لومه على تناول الحلويات ليلاً أو خفض سعراته أكثر، يعالج الأخصائي جدول العشاء والكافيين والروتين المسائي أولاً.</li>
+</ul>
+</div>
+<h2 id="sec-4" class="section-heading">4. المجموعة الثالثة: التخطيط الغذائي</h2>
+<div class="manual-card" data-searchable="true">
+<h3 id="19-الاستدعاء-الغذائي-24س-وffq-24h-recall-&-ffq">19. الاستدعاء الغذائي 24س وFFQ (<code>24h Recall &amp; FFQ</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> تحليل ما أكله المريض خلال آخر 24 ساعة ومقارنته باحتياجاته (الفجوات في السعرات والبروتين والألياف)، بالإضافة إلى استبيان تكرار الغذاء (<code>FFQ</code>) لتقييم جودة النمط الغذائي.</li>
+<li><strong>طريقة الاستخدام:</strong> دوّن الوجبات بالكميات الفعلية، قارن «الفعلي مقابل الهدف»، واملأ بنود <code>FFQ</code> لتقييم العادات.</li>
+<li><strong>مثال حالة حقيقية:</strong> سيدة تدّعي «أكلي قليل جداً»؛ عند تحليل 24 ساعة تبين أن القهوة بالحليب المكثف + المخبوزات بين الوجبات تضيف وحدها <code>780 kcal</code> بينما البروتين أقل من 55% من المطلوب!</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="20-مفكرة-الأعراض-والالتزام-symptom-diary">20. مفكرة الأعراض والالتزام (<code>Symptom Diary</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> ربط الأعراض الهضمية أو العامة (انتفاخ، حرقة، إمساك، دوخة، صداع، نهم ليلي) بالوجبات ودرجة الالتزام اليومي.</li>
+<li><strong>طريقة الاستخدام:</strong> سجّل التاريخ، العرض، الشدة (1–5)، الطعام المشتبه به، والالتزام النسبي للخطة.</li>
+<li><strong>مثال حالة حقيقية:</strong> مريض قولون عصبي يعاني من انتفاخ شديد بعد الغداء فقط أيام الاثنين والخميس؛ مراجعة المفكرة تكشف تكرر البقوليات والتفاح في تلك الأيام، فيُجرَّب تقليل الـ FODMAP تدريجياً.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="21-خطط-التغذية-العائلية-family-portions">21. خطط التغذية العائلية (<code>Family Portions</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> تحويل وجبة واحدة مطبوخة في المنزل إلى <strong>حصص مختلفة بالجرام لكل فرد من الأسرة</strong> (مثلاً أم، أب، طفل، جد).</li>
+<li><strong>طريقة الاستخدام:</strong> أضف أفراد الأسرة وأهداف سعراتهم، ثم أدخل الوجبة ليحسب النظام مقدار كل فرد من نفس الطبق دون طبخ منفصل.</li>
+<li><strong>مثال حالة حقيقية:</strong> أسرة مكونة من أب يحتاج <code>2,200 kcal</code> وأم في خطة تنحيف <code>1,500 kcal</code> وطفل <code>1,700 kcal</code>: نفس صينية «أرز + دجاج مشوي + خضار» تُقسّم بدقة (الأم 120g أرز، الأب 240g، الطفل 160g) فيرتفع الالتزام وتنخفض التكلفة.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="22-محجّم-ومحلّل-الوصفات-recipe-scaler">22. محجّم ومحلّل الوصفات (<code>Recipe Scaler</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> تعديل مقادير أي وصفة تلقائياً من عدد حصص لآخر (مثلاً من 2 إلى 5 حصص) مع إعادة حساب السعرات والماكروز لكل حصة.</li>
+<li><strong>طريقة الاستخدام:</strong> أدخل المكونات بالجرام وعدد الحصص الأصلي والمطلوب، فتحصل على المقادير المضروبة بدقة.</li>
+<li><strong>مثال حالة حقيقية:</strong> تحويل وصفة شوفان وبيض صحية من «حصتين» إلى «5 حصص» لتحضير وجبات العمل (<code>Meal Prep</code>) طوال الأسبوع مع معرفة سعرات العلبة الواحدة بدقة.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="23-تغذية-ما-قبل-وبعد-التمرين-workout-fueling">23. تغذية ما قبل وبعد التمرين (<code>Workout Fueling</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> تخطيط نافذة ما قبل التمرين، وأثناء التمرين (يتفعل الكربوهيدرات أثناء التمرين تلقائياً للتدريب الطويل/العالي الشدة)، وما بعد التمرين حسب الوزن والمدة والشدة.</li>
+<li><strong>طريقة الاستخدام:</strong> أدخل وزن الرياضي، مدة الجلسة، والشدة (<code>light / moderate / high</code>).</li>
+<li><strong>مثال حالة حقيقية:</strong> لاعب كرة قدم 70 كجم يتدرب 90 دقيقة شدة عالية: يفعّل النظام الكربوهيدرات <strong>أثناء</strong> التمرين (<code>~68g</code> + سوائل إضافية)، بينما لممارس مشي خفيف 40 دقيقة تكون <code>0g</code> أثناء التمرين.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="24-بدائل-الحساسية-وعدم-التحمل-allergy-swaps">24. بدائل الحساسية وعدم التحمل (<code>Allergy Swaps</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> مصفوفة جاهزة لبدائل <strong>6 مجموعات حساسية شائعة</strong> (الجلوتين، الألبان/اللاكتوز، البيض، المكسرات، الصويا، المأكولات البحرية) مع مقارنة غذائية.</li>
+<li><strong>طريقة الاستخدام:</strong> اختر الحساسية لرؤية البدائل الآمنة والمغذية وإدراجها فوراً في خطة المريض.</li>
+<li><strong>مثال حالة حقيقية:</strong> طفل لديه حساسية ألبان وبروتين حليب البقر: يعرض النظام بدائل الكالسيوم والبروتين (حليب صويا/شوفان مدعّم بالكالسيوم، سمسم/طحينة، سردين، بروكلي) مع الحفاظ على التوازن الغذائي.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="25-تغذية-الشفتات-والليل-shift-work-plan">25. تغذية الشفتات والليل (<code>Shift-Work Plan</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> إعادة توزيع الوجبات و<strong>وقت التوقف عن الكافيين</strong> للعاملين بالورديات الليلية أو الدوارة دون زيادة مقاومة الإنسولين أو فساد النوم.</li>
+<li><strong>طريقة الاستخدام:</strong> اختر نوع الشفت (<code>day / evening / night</code>) والسعرات والوزن ليخرج الجدول مع <code>caffeine cutoff</code>.</li>
+<li><strong>مثال حالة حقيقية:</strong> <strong>ممرضة شفت ليلي</strong> من 10 مساءً حتى 6 صباحاً على <code>2,000 kcal</code>: تُوزع السعرات حول أوقات اليقظة الفعلية ويُحدد <strong>إيقاف الكافيين الساعة <code>02:00</code> صباحاً</strong> لتنام بعمق بعد العودة للمنزل.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="26-الصيام-المتقطع-ورمضان-fasting-&-ramadan">26. الصيام المتقطع ورمضان (<code>Fasting &amp; Ramadan</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> توزيع السعرات والماء بالساعة في الصيام المتقطع (<code>16:8</code>, <code>18:6</code>) أو <strong>شهر رمضان</strong> (سحور، إفطار، وجبة بعد التراويح، وتوزيع الماء) مع تنبيهات أمان لمرضى السكري أو الكلى.</li>
+<li><strong>طريقة الاستخدام:</strong> اختر نظام الصيام والسعرات والمريض، وسيظهر لك توزيع الوجبات بالساعات والتنبيهات الطبية.</li>
+<li><strong>مثال حالة حقيقية:</strong> مريض سكري نوع 2 صائم في رمضان على <code>1,800 kcal</code>: يُنبه النظام لخطر هبوط السكر ويُوصي بتأخير السحور مع كربوهيدرات معقدة وألياف وبروتين عالٍ، وتقسيم الماء بانتظام بين الإفطار والسحور.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="27-بدائل-المطاعم-الذكية-dining-out-swaps">27. بدائل المطاعم الذكية (<code>Dining-Out Swaps</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> دليـل عملي لمقارنة الوجبات الشائعة في المطاعم (وجبات سريعة، مشويات، إيطالي، شرقي، مقاهي) بالبديل الأقل سعرات وصوديوم.</li>
+<li><strong>طريقة الاستخدام:</strong> افتح الشاشة مع المريض الذي يتناول طعامه خارج البيت كثيراً لتحديد خياراته المفضلة بوضوح.</li>
+<li><strong>مثال حالة حقيقية:</strong> عميل معتاد على وجبة «برجر دبل + بطاطس مقلية + مشروب غازي»: يراهن على أن البديل «ساندوتش دجاج مشوي + سلطة + ماء فوار» يوفّر مئات السعرات ونصف كمية الصوديوم دون حرمان.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="28-دليل-التغذية-للسفر-travel-nutrition">28. دليل التغذية للسفر (<code>Travel Nutrition</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> تجهيز حقيبة سناكس السفر، خطة السوائل أثناء الطيران، ونصائح التعامل مع فروق التوقيت الطويلة (<code>Jet Lag</code>).</li>
+<li><strong>طريقة الاستخدام:</strong> أدخل مدة الرحلة، وسيلة السفر، وفرق التوقيت، فتُنشأ قائمة جاهزة للطباعة أو الإرسال عبر واتساب.</li>
+<li><strong>مثال حالة حقيقية:</strong> رجل أعمال يسافر رحلة طيران 9 ساعات مع فرق توقيت +5 ساعات: يحصل على قائمة من 6 سناكس جافة/بروتين مسموحة في المطار وهدف ماء ≈ <code>2.9 L</code> وجدول تعديل الوجبات مع توقيت الدولة الجديدة.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="29-قاعدة-الأغذية-food-database">29. قاعدة الأغذية (<code>Food Database</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> قاعدة بيانات ثنائية اللغة تضم أصناف <strong>USDA FoodData Central</strong> والأطعمة المصرية والخليجية (<code>الخبز البلدي</code>, <code>الفول</code>, <code>الكشري</code>, <code>الملوخية</code>, <code>الكبسة</code>, <code>الهريس</code>, <code>اللبنة</code>...) مع 11 عنصراً غذائياً + <code>PRAL / FODMAP / Oxalate / Purine</code>، وإمكانية إضافة أصناف العيادة الخاصة.</li>
+<li><strong>طريقة الاستخدام:</strong> ابحث بالعربية أو الإنجليزية، صفِّ حسب الدولة أو الفئة أو الميزانية، أو أضف منتجاً محلياً من بطاقة البيانات الغذائية.</li>
+<li><strong>مثال حالة حقيقية:</strong> إضافة نوع «خبز بروتين» خاص يشتريه مريض بالاسم من السوبرماركت، مع إدخال سعراته وماكروزه ليظهر فوراً داخل مصمم الخطط الغذائية.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="30-نظام-البدائل-food-exchanges">30. نظام البدائل (<code>Food Exchanges</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> حاسبة <strong>نظام البدائل العالمي ADA/AND</strong> (الحليب، الخضار، الفاكهة، النشويات، اللحوم/البروتين، الدهون) لجمع الحصص اليومية وتوزيعها على الوجبات.</li>
+<li><strong>طريقة الاستخدام:</strong> حدد عدد الحصص من كل مجموعة لتصل للسعرات والماكروز المطلوبة بدقة — أسهل أسلوب تعليمي لكثير من المرضى.</li>
+<li><strong>مثال حالة حقيقية:</strong> مريضة سكري ترغب بالمرونة بدلاً من قائمة جامدة: «لكِ 6 بدائل نشويات + 5 بروتين قليل الدسم + 3 خضار + 2 فاكهة + 2 حليب + 3 دهون»، ويمكنها تبديل نصف رغيف بلدي بـ 4 ملاعق أرز مطبوخ بنفس القيمة!</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="31-بروتوكولات-التغذية-mnt-protocols">31. بروتوكولات التغذية (<code>MNT Protocols</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> مكتبة بروتوكولات <strong>العلاج الغذائي الطبي (<code>MNT</code>)</strong> المبنية على الأدلة (السكري، الكلى، الضغط <code>DASH</code>، الكبد الدهني <code>MASLD</code>، النقرس، القولون العصبي، السيلياك، القلب، وغيرها).</li>
+<li><strong>طريقة الاستخدام:</strong> افتح البروتوكول المطابق لتشخيص المريض لمراجعة الأطعمة المسموحة والممنوعة وأهداف البروتين والصوديوم والبوتاسيوم والفوسفور.</li>
+<li><strong>مثال حالة حقيقية:</strong> مريض نقرس (<code>Uric Acid = 9.2</code>): يراجع الأخصائي بروتوكول النقرس لتقليل الأطعمة عالية البيورين (الكبد، السردين، اللحوم الحمراء) والمشروبات الغنية بالفركتوز مع رفع الماء اليومي.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="32-مصمم-الخطط-الغذائية-meal-plan-builder">32. مصمم الخطط الغذائية (<code>Meal Plan Builder</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> القلب التفاعلي لتصميم الخطط اليومية مع <strong>السحب والإفلات</strong>، فحص السلامة السريرية التلقائي (حساسية، تداخل دوائي، كلى، أوكسالات)، وزر <strong>«اقتراح خطة بالقواعد»</strong> مع احترام الدولة والميزانية والحساسية.</li>
+<li><strong>طريقة الاستخدام:</strong> اختر المريض، استعمل «اقتراح خطة بالقواعد» كبداية ذكية أو اسحب الأطعمة لكل وجبة، راجع شريط المقارنة بين المخطط والهدف، ثم احفظ واطبع. <strong>ملاحظة أمان:</strong> تُمنع الخطط الآلية للحالات عالية الخطورة (الحمل، الأطفال، الكلى والكبد المتقدم، الحالات الحرجة) إلا بعد إقرار الأخصائي.</li>
+<li><strong>مثال حالة حقيقية:</strong> خطة <code>1,625 kcal</code> لمريضة مصرية بميزانية <code>low</code>: يقترح النظام فطور «فول + خبز بلدي + سلطة»، غداء «دجاج مشوي + أرز + ملوخية»، عشاء «جبن قريش + خيار»، مع استبعاد أي صنف سجلت المريضة حساسية منه.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="33-الجدول-الأسبوعي-والوصفات-weekly-plan-&-recipes">33. الجدول الأسبوعي والوصفات (<code>Weekly Plan &amp; Recipes</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> توليد خطة متكاملة من <strong>7 أيام</strong> مطابقة للسعرات المستهدفة مع استخراج <strong>قائمة مشتريات أسبوعية (Grocery List)</strong> مجمّعة تلقائياً + قوالب جاهزة.</li>
+<li><strong>طريقة الاستخدام:</strong> حدد السعرات، الفئة/البلد، واستثناءات الحساسية ← اضغط توليد 7 أيام ← افتح تبويب «قائمة التسوق» لطباعتها أو إرسالها للمريض.</li>
+<li><strong>مثال حالة حقيقية:</strong> مريض مشغول لا يريد التفكير يومياً «ماذا آكل؟»؛ يستلم جدول 7 أيام على <code>1,800 kcal</code> مع قائمة تسوق جاهزة من 20 بنداً (كمية الدجاج، البيض، الشوفان، الخضروات) للأسبوع كله.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="34-بطاقة-المريض-وواتساب/qr-patient-card-&-whatsapp">34. بطاقة المريض وواتساب/QR (<code>Patient Card &amp; WhatsApp</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> بطاقة ملخص أنيقة للمريض (أهدافه، وجباته، مواعيده) جاهزة للإرسال الفوري عبر <strong>واتساب</strong> أو للطباعة مع كود QR.</li>
+<li><strong>طريقة الاستخدام:</strong> اختر المريض، راجع المحتوى المختصر، واضغط <strong>إرسال عبر واتساب</strong> أو <strong>طباعة</strong>.</li>
+<li><strong>مثال حالة حقيقية:</strong> بعد انتهاء الجلسة بـ 10 ثوانٍ، تصل للمريض بطاقة مرتبة على هاتفه بدلاً من أوراق تضيع أو صور غير واضحة.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="35-كتيبات-تثقيف-المريض-patient-education">35. كتيبات تثقيف المريض (<code>Patient Education</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> 8 كتيبات تثقيفية سريرية جاهزة بالعربية والإنجليزية للطباعة والتوزيع على المرضى (السكر، الضغط، الدهون، الكلى، الألياف، قراءة الملصق الغذائي، إلخ).</li>
+<li><strong>طريقة الاستخدام:</strong> افتح الكتيب المناسب، خصصه باسم المريض إن أردت، واطبعه <code>A4</code>.</li>
+<li><strong>مثال حالة حقيقية:</strong> مريض مُشخّص حديثاً بارتفاع الضغط يغادر العيادة ومعه كتيب «كيف تقلل الصوديوم وتقرأ بطاقة الغذاء» بخط واضح ولغة بسيطة.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="36-قوالب-واتساب-السريعة-whatsapp-templates">36. قوالب واتساب السريعة (<code>WhatsApp Templates</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> رسائل جاهزة مع متغيرات تلقائية (<code>{name}</code>, <code>{date}</code>, <code>{weight}</code>, ...) لتأكيد المواعيد، التذكير بالتحاليل، التحفيز، وتجديد الباقة.</li>
+<li><strong>طريقة الاستخدام:</strong> اختر القالب والمريض، راجع الرسالة المولّدة تلقائياً، واضغط فتح في واتساب.</li>
+<li><strong>مثال حالة حقيقية:</strong> سكرتارية العيادة تؤكد مواعيد 15 مريضاً غداً خلال دقيقتين برسائل مخصصة باسم كل مريض ووقت زيارته الدقيق.</li>
+</ul>
+</div>
+<h2 id="sec-5" class="section-heading">5. المجموعة الرابعة: السجلات والمتابعة</h2>
+<div class="manual-card" data-searchable="true">
+<h3 id="37-المواعيد-والباقات-والفواتير-schedule-packages-&-billing">37. المواعيد والباقات والفواتير (<code>Schedule, Packages &amp; Billing</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> إدارة جدول المواعيد اليومي/الأسبوعي، إصدار الفواتير، وحالات الدفع لكل زيارة.</li>
+<li><strong>طريقة الاستخدام:</strong> أضف موعداً للمريض، حوّله إلى «حضر»، وأصدر إيصالاً/فاتورة مرتبطة به.</li>
+<li><strong>مثال حالة حقيقية:</strong> حجز موعد متابعة أ. خالد الثلاثاء الساعة 6 مساءً بقيمة 400 جنيه؛ يُسجّل مدفوعاً وتُضاف القيمة تلقائياً لإيرادات اليوم والشهر.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="38-ملاحظات-الزيارة-soap-soap-visit-notes">38. ملاحظات الزيارة SOAP (<code>SOAP Visit Notes</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> توثيق الزيارات بالمعيار الطبي العالمي <strong>SOAP</strong> (<code>Subjective</code>, <code>Objective</code>, <code>Assessment</code>, <code>Plan</code>) وحفظها في أرشيف المريض.</li>
+<li><strong>طريقة الاستخدام:</strong> أثناء الزيارة، املأ شكوى المريض، القياسات/التحاليل، التقييم، وخطة العمل القادمة.</li>
+<li><strong>مثال حالة حقيقية:</strong> في الزيارة الثالثة لمريضة سكري: <em>S</em>: أقل شعوراً بالجوع. <em>O</em>: الوزن <code>83.2 (-2.1 كجم)</code>، <code>HbA1c 6.7%</code>. <em>A</em>: تحسن ملحوظ واستجابة جيدة. <em>P</em>: تثبيت السعرات مع إضافة مشي 30 دقيقة 4 مرات/أسبوع.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="39-باقات-واشتراكات-المتابعة-packages-&-plans">39. باقات واشتراكات المتابعة (<code>Packages &amp; Plans</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> بيع ومتابعة باقات متعددة الجلسات (مثلاً باقة 4 أو 8 أو 12 جلسة) مع خصم تلقائي لعدد الجلسات المستخدمة وتنبيه قبل انتهائها.</li>
+<li><strong>طريقة الاستخدام:</strong> أنشئ باقة للمريض (العدد، السعر، تاريخ الانتهاء)، ومع كل زيارة استخدم «خصم جلسة».</li>
+<li><strong>مثال حالة حقيقية:</strong> باقة «3 أشهر – 12 جلسة متابعة»: عند الجلسة رقم 11 يظهر المتبقي <code>1 جلسة</code> لتقترح العيادة تجديد الباقة بسلاسة.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="40-المصروفات-وصافي-الربح-expenses-&-profit">40. المصروفات وصافي الربح (<code>Expenses &amp; Profit</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> تسجيل مصروفات العيادة (إيجار، رواتب، كهرباء، خامات، إعلانات) وحساب <strong>صافي الربح الفعلي</strong> تلقائياً مقابل الإيرادات.</li>
+<li><strong>طريقة الاستخدام:</strong> أضف كل مصروف مع الفئة والتاريخ، وراقب تقرير الإيراد مقابل المصروف وصافي الربح.</li>
+<li><strong>مثال حالة حقيقية:</strong> شهر مارس: إيرادات <code>45,000</code> ومصروفات <code>18,500</code> ← صافي ربح فوري <code>26,500</code> بدون جداول Excel متفرقة.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="41-حاسبة-عمولات-الفريق-staff-commissions">41. حاسبة عمولات الفريق (<code>Staff Commissions</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> حساب نسب أو عمولات الأخصائيين والمساعدين على الجلسات أو الباقات أو مبيعات المكملات.</li>
+<li><strong>طريقة الاستخدام:</strong> حدد الموظف، نسبة العمولة، والفترة الزمنية ليخرج كشف مستحقات دقيق.</li>
+<li><strong>مثال حالة حقيقية:</strong> أخصائية متعاونة بنسبة <code>30%</code> من جلساتها أنجزت جلسات بقيمة <code>12,000</code> ← تُحسب عمولتها <code>3,600</code> بدقة وشفافية.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="42-الإقفال-الشهري-والتصدير-monthly-closing">42. الإقفال الشهري والتصدير (<code>Monthly Closing</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> تقرير إقفال مالي وإداري كامل للشهر (إجمالي الزيارات، الإيرادات، المصروفات، صافي الربح، الباقات) جاهز للمراجعة والتصدير.</li>
+<li><strong>طريقة الاستخدام:</strong> اختر الشهر والسنة واضغط عرض/تصدير.</li>
+<li><strong>مثال حالة حقيقية:</strong> في اليوم الأخير من كل شهر يطبع مدير العيادة تقرير الإقفال الشهري ويحفظه في ملف المحاسب خلال 10 ثوانٍ.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="43-مخزون-المكملات-والمنتجات-clinic-inventory">43. مخزون المكملات والمنتجات (<code>Clinic Inventory</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> متابعة أرصدة المكملات أو المنتجات الغذائية المباعة بالعيادة مع تنبيه <strong>انخفاض المخزون</strong> وقرب انتهاء الصلاحية.</li>
+<li><strong>طريقة الاستخدام:</strong> أضف الصنف والكمية وتاريخ الصلاحية وحد إعادة الطلب، وخصم الكميات المباعة.</li>
+<li><strong>مثال حالة حقيقية:</strong> «فيتامين D3 2000 IU»: عندما يهبط الرصيد من 20 علبة إلى 4 (أقل من الحد الأدنى 5)، يظهر تنبيه أحمر لإعادة الشراء قبل نفاده.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="44-إعادة-استدعاء-المنقطعين-recall-queue">44. إعادة استدعاء المنقطعين (<code>Recall Queue</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> قائمة بالمرضى الذين لم يزوروا العيادة منذ فترة محددة (مثلاً 30 أو 60 يوماً) لاستعادتهم بلباقة.</li>
+<li><strong>طريقة الاستخدام:</strong> راجع القائمة أسبوعياً واضغط إرسال رسالة متابعة عبر واتساب أو حدد موعداً جديداً.</li>
+<li><strong>مثال حالة حقيقية:</strong> اكتشاف 7 مرضى انقطعوا بعد الأسبوع الرابع من خطتهم؛ برسالة متابعة لطيفة عاد 4 منهم وأكملوا خططهم.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="45-الاستبيان-والموافقة-المستنيرة-intake-&-consent">45. الاستبيان والموافقة المستنيرة (<code>Intake &amp; Consent</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> توثيق استمارة استقبال المريض الجديدة وإقرار الموافقة المستنيرة قبل بدء البرنامج أو نشر صور مقارنة.</li>
+<li><strong>طريقة الاستخدام:</strong> راجع البنود مع المريض، ووثق الاسم والتاريخ وحالة الموافقة واطبع نسخة عند الحاجة.</li>
+<li><strong>مثال حالة حقيقية:</strong> قبل تصوير «قبل/بعد» لمريض سمنة، تُحفظ موافقته الموقعة داخل ملفه لضمان خصوصية وأخلاقيات الممارسة الطبية.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="46-خطابات-التحويل-الطبي-referral-letters">46. خطابات التحويل الطبي (<code>Referral Letters</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> كتابة خطابات تحويل رسمية لطبيب غدد صماء أو باطنة أو كلى أو جراحة سمنة مع ملخص حالة المريض وأحدث تحاليله.</li>
+<li><strong>طريقة الاستخدام:</strong> اختر المريض والتخصص المحال إليه، عدّل سبب التحويل، واطبعه على ترويسة العيادة.</li>
+<li><strong>مثال حالة حقيقية:</strong> عند اكتشاف <code>TSH = 9.4</code> أثناء مراجعة حالة ثبات وزن، يطبع الأخصائي خطاب تحويل مهني لطبيب الغدد الصماء مرفقاً بالقيمة والوزن والتاريخ.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="47-المتابعة-والزيارات-patient-follow-up">47. المتابعة والزيارات (<code>Patient Follow-up</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> تسجيل الوزن، المحيطات، الالتزام، ونسبة الإنجاز عبر كل زيارة، مع رسم بياني لتطور الوزن بمرور الوقت.</li>
+<li><strong>طريقة الاستخدام:</strong> في كل زيارة أدخل القياسات الجديدة والملاحظات وتاريخ الزيارة القادمة، فيتحدّث الرسم البياني والهدف فوراً.</li>
+<li><strong>مثال حالة حقيقية:</strong> متابعة مريض لمدة 12 أسبوعاً تُظهر هبوط الوزن من <code>102 → 98.5 → 95.8 → 93.2 كجم</code> مع انخفاض محيط الخصر <code>8 سم</code>.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="48-التحاليل-المعملية-laboratory-results">48. التحاليل المعملية (<code>Laboratory Results</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> إدخال وتتبع نتائج التحاليل (سكر، دهون، كلى، كبد، إلكتروليت، غدة، فيتامينات، حديد) مع نطاق مرجعي تلقائي وإشارة <strong>مرتفع/منخفض/طبيعي</strong> ورسم بياني للتطور.</li>
+<li><strong>طريقة الاستخدام:</strong> اختر الفحص من القوائم المرجعية (أو أدخل فحصاً مخصصاً)، ضع القيمة والتاريخ، وقارن مع الزيارات السابقة.</li>
+<li><strong>مثال حالة حقيقية:</strong> انخفاض <code>HbA1c</code> من <code>8.1%</code> إلى <code>6.6%</code> وانخفاض <code>Triglycerides</code> من <code>310</code> إلى <code>165 mg/dL</code> بعد 3 أشهر من النظام الغذائي.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="49-جدولة-التحاليل-الدورية-lab-schedule">49. جدولة التحاليل الدورية (<code>Lab Schedule</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> تحديد مواعيد إعادة التحاليل المستقبلية لكل مريض (مثلاً كل 3 أشهر لـ <code>HbA1c</code> أو كل 6 أسابيع لـ <code>Potassium/Creatinine</code> لمريض الكلى).</li>
+<li><strong>طريقة الاستخدام:</strong> اختر المريض، اسم التحليل، وتاريخ الاستحقاق ليظهر تنبيه قبل الموعد.</li>
+<li><strong>مثال حالة حقيقية:</strong> مريض سكري تُجدول له إعادة <code>HbA1c</code> و<code>Lipid Profile</code> بعد 90 يوماً تلقائياً كي لا ينساها المريض أو الطبيب.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="50-محوّل-التحاليل-والمكملات-lab-units-&-ul-safety">50. محوّل التحاليل والمكملات (<code>Lab Units &amp; UL Safety</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> تحويل الوحدات المخبرية بالاتجاهين (<code>Glucose mg/dL ↔ mmol/L</code>, <code>HbA1c % ↔ mmol/mol</code>, <code>Cholesterol</code>, إلخ) وفحص <strong>الحد الأعلى الآمن للمكملات (<code>UL</code>)</strong>.</li>
+<li><strong>طريقة الاستخدام:</strong> أدخل القيمة والوحدة القادمة من مختبر أجنبي لتحويلها فوراً، أو أدخل جرعة مكمل يومية للتأكد أنها لا تتخطى <code>UL</code>.</li>
+<li><strong>مثال حالة حقيقية:</strong> تقرير مختبر من أوروبا يذكر <code>Glucose = 7.0 mmol/L</code> → يحوله النظام إلى <code>126 mg/dL</code>. ومريض يتناول <code>Zinc 60 mg/day</code> → يحذّر النظام أنه <code>150%</code> من الحد الأعلى الآمن (<code>40 mg/day</code>)!</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="51-الأدوية-والمكملات-medications-&-supps">51. الأدوية والمكملات (<code>Medications &amp; Supps</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> تسجيل أدوية ومكملات المريض مع <strong>كشف تلقائي للتداخلات الدوائية-الغذائية (<code>Drug-Nutrient Interactions</code>)</strong>.</li>
+<li><strong>طريقة الاستخدام:</strong> أضف الدواء والجرعة والتوقيت، واقرأ التنبيهات السريرية فوراً.</li>
+<li><strong>مثال حالة حقيقية:</strong> مريض يتناول <strong><code>Metformin</code></strong> (ينبّه لخطر نقص <strong><code>Vitamin B12</code></strong>) و<strong><code>Warfarin</code></strong> (ينبّه لتثبيت كمية <strong><code>Vitamin K</code></strong> في الورقيات الخضراء وعدم التغيير المفاجئ).</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="52-جدول-أوقات-الأدوية-والمكملات-med-&-supp-schedule">52. جدول أوقات الأدوية والمكملات (<code>Med &amp; Supp Schedule</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> تنظيم أوقات تناول الأدوية والمكملات على مدار اليوم مع <strong>فصل تلقائي للتعارضات</strong> (مثلاً <code>Levothyroxine</code> عن الحديد والكالسيوم، والحديد عن الكالسيوم).</li>
+<li><strong>طريقة الاستخدام:</strong> أضف أدوية/مكملات المريض، فيولّد البرنامج جدولاً زمنياً واضحاً (على الريق، فطور، غداء، عشاء، قبل النوم) مع تنبيهات التداخل (<code>high / moderate</code>).</li>
+<li><strong>مثال حالة حقيقية:</strong> مريضة تأخذ <code>Levothyroxine</code> + <code>Iron</code> + <code>Calcium</code> + <code>Magnesium</code>؛ يوزعها النظام تلقائياً: <strong>الثايروكسين على الريق، الحديد مع الفطور، الكالسيوم مع العشاء، والماغنيسيوم قبل النوم</strong> مع تنبيهات منع الجمع بينها.</li>
+</ul>
+</div>
+<h2 id="sec-6" class="section-heading">6. المجموعة الخامسة: التقارير والنظام</h2>
+<div class="manual-card" data-searchable="true">
+<h3 id="53-تحليلات-نتائج-العيادة-clinical-outcomes">53. تحليلات نتائج العيادة (<code>Clinical Outcomes</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> مؤشرات أداء شاملة للعيادة كلها (متوسط نزول الوزن، عدد الحالات التي وصلت لأهدافها، أكثر التشخيصات، توزيع الفئات العمرية، ومعدلات المتابعة).</li>
+<li><strong>طريقة الاستخدام:</strong> افتحها شهرياً أو ربع سنوياً لتقييم جودة الخدمة وإبراز قصص نجاح العيادة بالأرقام.</li>
+<li><strong>مثال حالة حقيقية:</strong> بعد 6 أشهر يظهر أن <code>78%</code> من مرضى السكري بالعيادة خفضوا <code>HbA1c</code> بمعدل ≥ <code>0.8%</code> في المتوسط.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="54-الخط-الزمني-الشامل-للمريض-clinical-timeline">54. الخط الزمني الشامل للمريض (<code>Clinical Timeline</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> شريط زمني واحد يجمع <strong>كل أحداث المريض</strong> (الزيارات، الأوزان، التحاليل، الخطط، ملاحظات SOAP، الأدوية، الأهداف، الشهادات) بالترتيب الزمني.</li>
+<li><strong>طريقة الاستخدام:</strong> افتحها قبل دخول المريض لتفهم رحلته كاملة خلال 15 ثانية دون التنقل بين 6 شاشات.</li>
+<li><strong>مثال حالة حقيقية:</strong> مريض يعود بعد 4 أشهر؛ الخط الزمني يعرض فوراً آخر تحليل، آخر خطة، آخر وزن، وملاحظة SOAP الأخيرة على صفحة واحدة.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="55-أهداف-وعادات-الأسبوع-weekly-habits">55. أهداف وعادات الأسبوع (<code>Weekly Habits</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> تحديد عادات عملية أسبوعية صغيرة قابلة للقياس للمريض (خطوات، ماء، نوم، خضار، إيقاف سكر مضاف) ومتابعة نسبة إنجازها.</li>
+<li><strong>طريقة الاستخدام:</strong> أضف 2–4 عادات فقط في الأسبوع حتى لا يرهق المريض، ثم حدّث الإنجاز في الزيارة التالية.</li>
+<li><strong>مثال حالة حقيقية:</strong> مريض صعب عليه الالتزام بجدول صارم؛ يبدأ بـ 3 عادات فقط (8,000 خطوة يومياً، لترين ماء، صفر مشروبات غازية) وترتفع ثقته بنفسه مع كل علامة نجاح.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="56-الشهادات-والخطابات-الطبية-medical-certificates">56. الشهادات والخطابات الطبية (<code>Medical Certificates</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> إصدار شهادات وخطابات غذائية رسمية (شهادة حضور متابعة، توصية وجبات للمدرسة/العمل، تقرير لياقة غذائية، توصية نظام بدون جلوتين).</li>
+<li><strong>طريقة الاستخدام:</strong> اختر القالب والمريض، راجع النص، واطبعها <code>A4</code> مع شعار وتوقيع العيادة.</li>
+<li><strong>مثال حالة حقيقية:</strong> ولي أمر يحتاج خطاباً رسمياً للمدرسة يمنع تقديم منتجات القمح لطفله المصاب بالسيلياك؛ يُصدر الخطاب ويُطبع خلال ثوانٍ.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="57-تقييم-رضا-المرضى-patient-feedback-/-nps">57. تقييم رضا المرضى (<code>Patient Feedback / NPS</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> جمع تقييم رضا المرضى من 0 إلى 10 (<code>NPS: Promoters / Passives / Detractors</code>) والملاحظات لتحسين الخدمة.</li>
+<li><strong>طريقة الاستخدام:</strong> سجّل تقييم المريض بعد نهاية باقته أو زيارته، وراجع المتوسط العام وملاحظات التحسين.</li>
+<li><strong>مثال حالة حقيقية:</strong> تقييم <code>9</code> أو <code>10</code> يرفع مؤشر <code>Promoters</code>، بينما ملاحظة واحدة متكررة حول «انتظار المواعيد» تساعد الإدارة في ضبط الفترات الزمنية.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="58-مصمم-التقارير-report-designer">58. مصمم التقارير (<code>Report Designer</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> إنشاء وتخصيص وطباعة تقارير <code>A4</code> احترافية أو تصديرها إلى Word مع اختيار الأقسام الظاهرة (القياسات، الطاقة، الماكروز، الخطة الغذائية، التحاليل، الأدوية، التوقيع، والشعار).</li>
+<li><strong>طريقة الاستخدام:</strong> اختر قالب تقرير أو خصص الأقسام، احفظ القالب للاستخدام المتكرر، ثم اطبع أو صدّر.</li>
+<li><strong>مثال حالة حقيقية:</strong> إنشاء قالبين ثابتين للعيادة: «تقرير سريع 1 صفحة» للمتابعة الأسبوعية، و«تقرير طبي شامل 4 صفحات» للعرض على الطبيب المعالج.</li>
+</ul>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="59-الإدارة-والتراخيص-والتحقق-admin-&-validation">59. الإدارة والتراخيص والتحقق (<code>Admin &amp; Validation</code>)</h3>
+<ul>
+<li><strong>الغرض:</strong> إدارة حسابات الفريق والصلاحيات (<code>RBAC</code>)، اسم وشعار وترويسة العيادة، <strong>تشغيل اختبارات المعادلات العلمية الـ 91 مباشرة</strong>، جدولة النسخ الاحتياطي التلقائي (<code>SQLite VACUUM INTO</code>)، تغيير الثيمات الـ 20، وإدارة خطة الاشتراك وحد المرضى.</li>
+<li><strong>طريقة الاستخدام:</strong> افتحها كمالك أو مدير لإنشاء حساب سكرتيرة أو أخصائي مساعد بصلاحيات محددة، وضبط النسخ الاحتياطي اليومي التلقائي.</li>
+<li><strong>مثال حالة حقيقية:</strong> إضافة حساب سكرتيرة يرى «المواعيد والفواتير وواتساب» فقط دون تعديل «البروتوكولات السريرية أو الإدارة»، مع تفعيل نسخة احتياطية يومية تلقائية الساعة <code>02:00</code> صباحاً.</li>
+</ul>
+</div>
+<h2 id="sec-7" class="section-heading">7. أربع حالات متكاملة من البداية للنهاية</h2>
+<div class="manual-card" data-searchable="true">
+<h3 id="الحالة-أ-سكري-نوع-2-+-سمنة-الأستاذ-خالد-48-سنة">الحالة (أ): سكري نوع 2 + سمنة (الأستاذ خالد، 48 سنة)</h3>
+<ol>
+<li><strong>إدارة المرضى:</strong> تسجيل الأمراض + الأدوية (<code>Metformin</code>, <code>Lisinopril</code>) + الحساسية.</li>
+<li><strong>الأدوية والمكملات + جدول الأوقات:</strong> تفعيل تنبيه <code>B12</code> وفصل المكملات.</li>
+<li><strong>الحسابات الجسمانية + الطاقة + الماكروز:</strong> تحديد <code>TDEE</code> وعجز معتدل <code>500 kcal</code> وكربوهيدرات متوازنة عالية الألياف.</li>
+<li><strong>مصمم الخطط الغذائية + الجدول الأسبوعي:</strong> خطة 7 أيام مصرية خالية من مسببات الحساسية مع قائمة تسوق.</li>
+<li><strong>المتابعة + التحاليل + جدولة التحاليل:</strong> تسجيل الوزن كل أسبوعين وإعادة <code>HbA1c</code> بعد 90 يوماً.</li>
+<li><strong>SOAP + بطاقة المريض + مصمم التقارير:</strong> إرسال ملخص واتساب وطباعة تقرير شامل.</li>
+</ol>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="الحالة-ب-قصور-كلوي-مزمن-ckd-g3b-الحاج-محمود-63-سنة">الحالة (ب): قصور كلوي مزمن <code>CKD G3b</code> (الحاج محمود، 63 سنة)</h3>
+<ol>
+<li><strong>إدارة المرضى:</strong> تفعيل مرض الكلى المزمن (<code>eGFR = 36</code>) ليحظر النظام الخطط الآلية دون مراجعة الأخصائي.</li>
+<li><strong>السكري والكبد والكلى + الماء والإلكتروليت:</strong> ضبط سقف البروتين والصوديوم والبوتاسيوم والفوسفور وسقف السوائل.</li>
+<li><strong>بروتوكولات التغذية:</strong> مراجعة حدود <code>CKD</code> والأطعمة عالية البوتاسيوم والفوسفور.</li>
+<li><strong>مصمم الخطط الغذائية + فحص الأمان:</strong> التحقق يدوياً من كل وجبة مع إقرار الأخصائي.</li>
+<li><strong>التحاليل + خطاب التحويل:</strong> مقارنة <code>Creatinine</code>, <code>Potassium</code>, <code>Phosphorus</code> ومراسلة طبيب الكلى.</li>
+</ol>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="الحالة-ج-متابعة-glp-1-أ-دينا-39-سنة">الحالة (ج): متابعة GLP-1 (أ. دينا، 39 سنة)</h3>
+<ol>
+<li><strong>إدارة المرضى + InBody:</strong> تسجيل قياس الأساس لحماية الكتلة العضلية (<code>SMM</code>).</li>
+<li><strong>متابعة GLP-1:</strong> توثيق الجرعة الأسبوعية والغثيان والإمساك.</li>
+<li><strong>المغذيات + مفكرة الأعراض:</strong> رفع أولوية البروتين والألياف والماء وتصغير الوجبات.</li>
+<li><strong>التثبيت ورفع السعرات (<code>Reverse Diet</code>):</strong> بعد الوصول للهدف يتم التدرج لرفع السعرات لتجنب الارتداد.</li>
+</ol>
+</div>
+<div class="manual-card" data-searchable="true">
+<h3 id="الحالة-د-طفلة-تعاني-من-السمنة-جنى-10-سنوات">الحالة (د): طفلة تعاني من السمنة (جنى، 10 سنوات)</h3>
+<ol>
+<li><strong>إدارة المرضى:</strong> تعليم «طفل» لتفعيل حواجز الأمان العمرية.</li>
+<li><strong>الحسابات الجسمانية:</strong> قراءة <strong>منحنى WHO BMI-for-Age</strong> تلقائياً بدلاً من BMI البالغين.</li>
+<li><strong>خطط التغذية العائلية + أهداف الأسبوع:</strong> مشاركة الأسرة في نفس الوجبات وتحديد عادات صحية لطيفة بدون حرمان.</li>
+<li><strong>كتيبات تثقيف المريض + الخط الزمني:</strong> متابعة النمو والطول مع الوزن كل شهر.</li>
+</ol>
+</div>
+<h2 id="sec-8" class="section-heading">8. أسئلة شائعة</h2>
+<ul>
+<li><strong>أين تُحفظ بياناتي؟</strong></li>
+<ul class="sub-list">
+<li>في نسخة التثبيت على ويندوز: <code>%LOCALAPPDATA%\MedicalDietCalculatorPro\data\mdcp.sqlite</code> (ولا تُحذف عند التحديث أو إلغاء التثبيت).</li>
+<li>في النسخة المحمولة Portable: داخل مجلد <code>data\mdcp.sqlite</code>.</li>
+</ul>
+<li><strong>كيف آخذ نسخة احتياطية؟</strong> من <code>الإدارة والتراخيص</code> (يدوي أو مجدول تلقائياً) أو بتشغيل <code>windows\BACKUP.bat</code>.</li>
+<li><strong>البرنامج يعمل بدون إنترنت؟</strong> نعم، 100% أوفلاين على ويندوز بعد التثبيت.</li>
+</ul>
+    </div>
+
+    <div id="noResults" class="no-results">لا توجد نتائج مطابقة للبحث.</div>
+
+    <footer>
+      Medical Diet Calculator Professional — دليل الاستخدام الرسمي
+    </footer>
+  </main>
+
+  <script>
+    function filterManual(query) {
+      const q = (query || '').trim().toLowerCase();
+      const cards = document.querySelectorAll('.manual-card');
+      let visible = 0;
+      cards.forEach((card) => {
+        const match = !q || card.textContent.toLowerCase().includes(q);
+        card.style.display = match ? '' : 'none';
+        if (match) visible++;
+      });
+      document.querySelectorAll('.section-heading').forEach((heading) => {
+        if (!q) {
+          heading.style.display = '';
+          return;
+        }
+        let next = heading.nextElementSibling;
+        let hasVisible = false;
+        while (next && !next.classList.contains('section-heading')) {
+          if (next.classList.contains('manual-card') && next.style.display !== 'none') {
+            hasVisible = true;
+            break;
+          }
+          next = next.nextElementSibling;
+        }
+        heading.style.display = hasVisible ? '' : 'none';
+      });
+      document.getElementById('noResults').style.display = visible === 0 ? 'block' : 'none';
+    }
+  </script>
+</body>
+</html>

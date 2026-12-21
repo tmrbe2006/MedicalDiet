@@ -49,7 +49,7 @@ Name: "{group}\Create Desktop Shortcut"; Filename: "{app}\windows\CREATE_SHORTCU
 Name: "{group}\Backup Database"; Filename: "{app}\windows\BACKUP.bat"; WorkingDir: "{app}"; IconFilename: "{app}\windows\app-icon.ico"; IconIndex: 0
 Name: "{group}\Stop Server"; Filename: "{app}\windows\STOP.bat"; WorkingDir: "{app}"; IconFilename: "{app}\windows\app-icon.ico"; IconIndex: 0
 Name: "{group}\Quick Start Guide"; Filename: "{app}\windows\README_WINDOWS.md"; WorkingDir: "{app}"
-Name: "{group}\User Manual (AR)"; Filename: "{app}\docs\USER_MANUAL_AR.md"; WorkingDir: "{app}"
+Name: "{group}\User Manual (AR)"; Filename: "{app}\docs\USER_MANUAL_AR.html"; WorkingDir: "{app}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\windows\START.bat"; WorkingDir: "{app}"; IconFilename: "{app}\windows\app-icon.ico"; IconIndex: 0; Tasks: desktopicon
 
 [Run]

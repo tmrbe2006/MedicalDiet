@@ -102,9 +102,14 @@ if exist "%STAGE%\windows\KEY_GENERATOR.bat" (
   echo [SECURITY ERROR] KEY_GENERATOR.bat leaked into stage_trial!
   goto :FAIL
 )
+if exist "%STAGE%\data" (
+  echo [ERROR] Trial package must start with an EMPTY database! Found unexpected data\ folder in stage_trial.
+  goto :FAIL
+)
 for %%P in (
   "%STAGE%\dist\index.html"
   "%STAGE%\dist\server.mjs"
+  "%STAGE%\docs\USER_MANUAL_AR.html"
   "%STAGE%\windows\runtime\node.exe"
   "%STAGE%\windows\app-icon.ico"
   "%STAGE%\windows\START.bat"

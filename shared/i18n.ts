@@ -61,7 +61,6 @@ export const UI_LABELS = {
     workoutFueling: { ar: 'تغذية ما قبل وبعد التمرين', en: 'Workout Fueling' },
     medicalCertificates: { ar: 'الشهادات والخطابات الطبية', en: 'Medical Certificates' },
     feedbackSurvey: { ar: 'تقييم رضا المرضى (NPS)', en: 'Patient Feedback' },
-    userManual: { ar: 'دليل الاستخدام والأمثلة', en: 'User Manual & Cases' },
     reports: { ar: 'مصمم التقارير', en: 'Report Designer' },
     admin: { ar: 'الإدارة والتراخيص والتحقق', en: 'Admin & Validation' },
   },

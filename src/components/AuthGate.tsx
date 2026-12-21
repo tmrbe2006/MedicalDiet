@@ -21,6 +21,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
 }) => {
   const [mode, setMode] = useState<'loading' | 'setup' | 'login' | 'register'>('loading');
   const [requiresCode, setRequiresCode] = useState(false);
+  const [isTrialBuild, setIsTrialBuild] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -35,9 +36,12 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   const [loadSampleData, setLoadSampleData] = useState(true);
 
   useEffect(() => {
-    apiFetch<{ needsSetup: boolean; requiresSetupCode: boolean }>('/api/auth/status')
+    apiFetch<{ needsSetup: boolean; requiresSetupCode: boolean; isTrialBuild?: boolean }>('/api/auth/status')
       .then((res) => {
         setRequiresCode(res.requiresSetupCode);
+        const trial = Boolean(res.isTrialBuild);
+        setIsTrialBuild(trial);
+        if (trial) setLoadSampleData(false);
         setMode(res.needsSetup ? 'setup' : 'login');
       })
       .catch(() => setMode('login'));
@@ -67,7 +71,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
             email,
             password,
             setupCode: requiresCode ? setupCode : undefined,
-            loadSampleData,
+            loadSampleData: isTrialBuild ? false : loadSampleData,
           }),
         });
         setAuthToken(res.token);
@@ -342,7 +346,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 </div>
               )}
 
-              {mode !== 'login' && (
+              {mode !== 'login' && !isTrialBuild && (
                 <label className="flex items-center gap-2 text-xs skin-text-muted cursor-pointer pt-1">
                   <input
                     type="checkbox"
@@ -352,7 +356,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                   />
                   <span>
                     {lang === 'ar'
-                      ? 'إضافة 4 ملفات مرضى سريرية نموذجية مع تحاليل وزيارات لبدء التجربة فوراً داخل عيادتك'
+                      ? 'إضافة 4 ملفات مرضى سريرية نموذجية مع تحاليل وزيارات لبدء العمل فوراً داخل عيادتك'
                       : 'Seed 4 clinical reference patient records (visits, labs, meds) inside your isolated clinic workspace'}
                   </span>
                 </label>

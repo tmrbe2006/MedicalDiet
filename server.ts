@@ -135,7 +135,23 @@ app.get('/api/auth/status', (_req, res) => {
   res.json({
     needsSetup: count.c === 0,
     requiresSetupCode: Boolean(process.env.ADMIN_SETUP_CODE),
+    isTrialBuild: isTrialBuildEnv(),
   });
+});
+
+// ---------- Standalone User Manual Download (never opens inside app) ----------
+app.get('/api/manual/download', (_req, res) => {
+  const candidates = [
+    path.resolve(process.cwd(), 'dist', 'downloads', 'Medical_Diet_Calculator_Pro_User_Manual_AR.html'),
+    path.resolve(process.cwd(), 'public', 'downloads', 'Medical_Diet_Calculator_Pro_User_Manual_AR.html'),
+    path.resolve(process.cwd(), 'docs', 'USER_MANUAL_AR.html'),
+  ];
+  const file = candidates.find((p) => fs.existsSync(p));
+  if (!file) {
+    res.status(404).json({ error: 'User manual file not found' });
+    return;
+  }
+  res.download(file, 'Medical_Diet_Calculator_Pro_User_Manual_AR.html');
 });
 
 // ---------- Auth: Atomic First-Run Owner Setup ----------
@@ -200,7 +216,7 @@ app.post('/api/auth/setup', (req, res) => {
     return;
   }
 
-  if (parsed.data.loadSampleData) {
+  if (!isTrialBuildEnv() && parsed.data.loadSampleData) {
     seedSamplePatientsForTenant(tenantId, userId);
   }
   writeAuditLog(tenantId, userId, parsed.data.fullName, 'SETUP', 'tenant', tenantId, 'Initial clinic owner created');
@@ -249,7 +265,7 @@ app.post('/api/auth/register-tenant', (req, res) => {
   db.prepare(`INSERT INTO users (id, tenant_id, email, password_hash, full_name, qualifications, role_id) VALUES (?, ?, ?, ?, ?, ?, 'owner')`).run(
     userId, tenantId, parsed.data.email.toLowerCase(), hashPassword(parsed.data.password), parsed.data.fullName, parsed.data.qualifications || '',
   );
-  if (parsed.data.loadSampleData) {
+  if (!isTrialBuildEnv() && parsed.data.loadSampleData) {
     seedSamplePatientsForTenant(tenantId, userId);
   }
   writeAuditLog(tenantId, userId, parsed.data.fullName, 'REGISTER', 'tenant', tenantId, 'New isolated clinic workspace created');
