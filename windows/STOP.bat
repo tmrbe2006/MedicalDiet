@@ -16,11 +16,7 @@ if exist "%~dp0port.txt" (
   set "PORT=!PORT:	=!"
 )
 
-if exist "%~dp0.installed" (
-  set "DATA_DIR=%LOCALAPPDATA%\%APP_DATA_NAME%\data"
-) else (
-  set "DATA_DIR=%APP_ROOT%\data"
-)
+set "DATA_DIR=%APP_ROOT%\DB"
 set "PID_FILE=%DATA_DIR%\server.pid"
 
 echo Stopping Medical Diet Calculator Professional server on port %PORT%...

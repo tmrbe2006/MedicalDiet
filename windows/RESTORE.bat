@@ -4,13 +4,8 @@ setlocal enabledelayedexpansion
 for %%I in ("%~dp0..") do set "APP_ROOT=%%~fI"
 cd /d "%APP_ROOT%"
 
-if exist "%~dp0.installed" (
-  set "DATA_DIR=%LOCALAPPDATA%\MedicalDietCalculatorPro\data"
-  set "BACKUP_DIR=%LOCALAPPDATA%\MedicalDietCalculatorPro\backups"
-) else (
-  set "DATA_DIR=%APP_ROOT%\data"
-  set "BACKUP_DIR=%APP_ROOT%\backups"
-)
+set "DATA_DIR=%APP_ROOT%\DB"
+set "BACKUP_DIR=%APP_ROOT%\DB\backups"
 
 if "%~1"=="" (
   echo Usage: RESTORE.bat "%BACKUP_DIR%\mdcp_YYYYMMDD_HHMMSS.sqlite"

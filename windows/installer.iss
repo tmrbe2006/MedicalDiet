@@ -36,8 +36,8 @@ Name: "arabic"; MessagesFile: "compiler:Languages\Arabic.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Dirs]
-Name: "{localappdata}\MedicalDietCalculatorPro\data"; Flags: uninsneveruninstall
-Name: "{localappdata}\MedicalDietCalculatorPro\backups"; Flags: uninsneveruninstall
+Name: "{app}\DB"; Flags: uninsneveruninstall
+Name: "{app}\DB\backups"; Flags: uninsneveruninstall
 
 [Files]
 Source: "stage\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

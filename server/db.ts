@@ -9,7 +9,10 @@ import { FOOD_CATEGORIES, FOOD_DATABASE_SEED } from '../shared/foodData.ts';
 import { EXCHANGE_GROUPS } from '../shared/exchangeSystem.ts';
 import { MNT_PROTOCOLS } from '../shared/mntProtocols.ts';
 
-const configuredPath = process.env.SQLITE_DB_PATH || './data/mdcp.sqlite';
+const legacyDevPath = path.resolve(process.cwd(), './data/mdcp.sqlite');
+const configuredPath =
+  process.env.SQLITE_DB_PATH ||
+  (fs.existsSync(legacyDevPath) ? './data/mdcp.sqlite' : './DB/mdcp.sqlite');
 export const DB_FILE_PATH = path.resolve(process.cwd(), configuredPath);
 const DB_DIR = path.dirname(DB_FILE_PATH);
 

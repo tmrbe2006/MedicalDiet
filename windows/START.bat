@@ -151,19 +151,36 @@ if not defined NODE_BIN (
   exit /b 1
 )
 
-rem Use persistent AppData folder when installed, or local data folder in Portable mode
-set "APP_DATA_NAME=MedicalDietCalculatorPro"
-if "%IS_TRIAL%"=="1" set "APP_DATA_NAME=MedicalDietCalculatorPro_Trial"
-if exist "%WIN_DIR%\.installed" (
-  set "DATA_DIR=%LOCALAPPDATA%\%APP_DATA_NAME%\data"
-  set "BACKUP_DIR=%LOCALAPPDATA%\%APP_DATA_NAME%\backups"
-) else (
-  set "DATA_DIR=%APP_ROOT%\data"
-  set "BACKUP_DIR=%APP_ROOT%\backups"
+rem Store SQLite database directly inside the program folder at \DB (Main & Trial stay isolated in their own folders)
+set "DATA_DIR=%APP_ROOT%\DB"
+set "BACKUP_DIR=%APP_ROOT%\DB\backups"
+
+if not exist "%DATA_DIR%" mkdir "%DATA_DIR%" 2>nul
+if not exist "%BACKUP_DIR%" mkdir "%BACKUP_DIR%" 2>nul
+
+rem Verify write permission inside \DB
+echo ok> "%DATA_DIR%\.write_test" 2>nul
+if errorlevel 1 (
+  echo.
+  echo [ERROR] Cannot write to database folder: %DATA_DIR%
+  echo Please install or extract the program in a writable folder (not protected Program Files).
+  if not defined CI pause
+  exit /b 1
+)
+del /f /q "%DATA_DIR%\.write_test" >nul 2>nul
+
+rem One-time seamless migration for Main Edition users upgrading from old AppData\data path
+if "%IS_TRIAL%"=="0" (
+  if not exist "%DATA_DIR%\mdcp.sqlite" (
+    if exist "%LOCALAPPDATA%\MedicalDietCalculatorPro\data\mdcp.sqlite" (
+      echo Migrating existing database from AppData to %DATA_DIR%\mdcp.sqlite ...
+      copy /y "%LOCALAPPDATA%\MedicalDietCalculatorPro\data\mdcp.sqlite" "%DATA_DIR%\mdcp.sqlite" >nul 2>nul
+      if exist "%LOCALAPPDATA%\MedicalDietCalculatorPro\data\mdcp.sqlite-wal" copy /y "%LOCALAPPDATA%\MedicalDietCalculatorPro\data\mdcp.sqlite-wal" "%DATA_DIR%\mdcp.sqlite-wal" >nul 2>nul
+      if exist "%LOCALAPPDATA%\MedicalDietCalculatorPro\data\mdcp.sqlite-shm" copy /y "%LOCALAPPDATA%\MedicalDietCalculatorPro\data\mdcp.sqlite-shm" "%DATA_DIR%\mdcp.sqlite-shm" >nul 2>nul
+    )
+  )
 )
 
-if not exist "%DATA_DIR%" mkdir "%DATA_DIR%"
-if not exist "%BACKUP_DIR%" mkdir "%BACKUP_DIR%"
 set "SQLITE_DB_PATH=%DATA_DIR%\mdcp.sqlite"
 set "LOG_FILE=%DATA_DIR%\server.log"
 set "ERR_LOG_FILE=%DATA_DIR%\server.err.log"

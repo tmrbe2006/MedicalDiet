@@ -25,9 +25,9 @@
 - **تغيير المنفذ (اختياري):** إذا كان المنفذ `3000` مستخدماً ببرنامج آخر، أنشئ ملفاً باسم `windows\port.txt` واكتب بداخله رقم المنفذ الجديد فقط (مثال: `3050`).
 
 ## مكان حفظ بيانات المرضى (Data Persistence)
-- **نسخة التثبيت (`.exe`):** `%LOCALAPPDATA%\MedicalDietCalculatorPro\data\mdcp.sqlite` والنسخ الاحتياطية في `%LOCALAPPDATA%\MedicalDietCalculatorPro\backups\`.
-  - التحديث إلى إصدار أحدث أو حذف البرنامج **لا يحذف** قاعدة بيانات المرضى.
-- **النسخة المحمولة (Portable ZIP):** داخل مجلد `data\` و `backups\` بجانب البرنامج مباشرة.
+- **نسخة التثبيت (`.exe`) والنسخة المحمولة (Portable ZIP):** كلاهما يحفظ قاعدة البيانات مباشرة داخل **نفس مجلد البرنامج** في المسار: `\DB\mdcp.sqlite` والنسخ الاحتياطية في `\DB\backups\`.
+  - التحديث إلى إصدار أحدث أو إلغاء التثبيت **لا يحذف** مجلد `\DB` ولا قاعدة بيانات المرضى.
+  - النسخة الأساسية والنسخة التجريبية لكل منهما مجلد برنامج مستقل، وبالتالي `\DB` مستقل تماماً لكل نسخة.
 
 ---
 
@@ -43,8 +43,7 @@
 
 ## استكشاف الأخطاء (Troubleshooting)
 - يتم حفظ سجلات التشغيل والأخطاء تلقائياً في:
-  - `data\server.log` و `data\server.err.log` (في النسخة المحمولة Portable)
-  - `%LOCALAPPDATA%\MedicalDietCalculatorPro\data\server.log` و `server.err.log` (في نسخة التثبيت Setup EXE)
+  - `DB\server.log` و `DB\server.err.log` داخل مجلد البرنامج مباشرة.
 - إذا كانت أيقونة سطح المكتب قديمة أو عامة، أعد تشغيل `windows\CREATE_SHORTCUT.bat` أو أعد تثبيت ملف الـ Setup الجديد.
 
 ---
@@ -52,6 +51,5 @@
 ## English Summary
 - **Target PC Requirements:** Any clean Windows 10/11 (64-bit) PC. No Node.js, npm, Electron, Python, or internet needed.
 - **Desktop Icon:** Multi-resolution `windows\app-icon.ico` (16–256px) wired into Setup EXE, Start Menu, Uninstall entry, and Desktop shortcuts. Run `windows\CREATE_SHORTCUT.bat` anytime to recreate the Desktop shortcut with the real icon.
-- **Installed Data Path:** `%LOCALAPPDATA%\MedicalDietCalculatorPro\data\mdcp.sqlite` (preserved across upgrades and uninstalls).
-- **Portable Data Path:** `.\data\mdcp.sqlite` inside the extracted folder.
-- **Troubleshooting:** Startup logs are saved to `server.log` and `server.err.log` inside the data folder.
+- **Data Path (Installed & Portable):** `<AppFolder>\DB\mdcp.sqlite` and backups in `<AppFolder>\DB\backups\` (preserved across upgrades and uninstalls; Main & Trial remain completely isolated in their own folders).
+- **Troubleshooting:** Startup logs are saved to `<AppFolder>\DB\server.log` and `server.err.log`.

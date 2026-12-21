@@ -102,6 +102,10 @@ if exist "%STAGE%\windows\KEY_GENERATOR.bat" (
   echo [SECURITY ERROR] KEY_GENERATOR.bat leaked into stage_trial!
   goto :FAIL
 )
+if exist "%STAGE%\DB" (
+  echo [ERROR] Trial package must start with an EMPTY database! Found unexpected DB\ folder in stage_trial.
+  goto :FAIL
+)
 if exist "%STAGE%\data" (
   echo [ERROR] Trial package must start with an EMPTY database! Found unexpected data\ folder in stage_trial.
   goto :FAIL

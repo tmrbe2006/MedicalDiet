@@ -110,12 +110,21 @@ if exist ".env.example" copy /y ".env.example" "%STAGE%\.env.example" >nul
 
 echo.
 echo [4/6] Verifying staged self-contained package (ZERO node_modules required)...
+if exist "%STAGE%\DB" (
+  echo [ERROR] Release package must not ship a pre-populated DB\ folder.
+  goto :FAIL
+)
+if exist "%STAGE%\data" (
+  echo [ERROR] Release package must not ship a pre-populated data\ folder.
+  goto :FAIL
+)
 for %%P in (
   "%STAGE%\dist\index.html"
   "%STAGE%\dist\server.mjs"
   "%STAGE%\dist\favicon.ico"
   "%STAGE%\dist\app-icon.png"
   "%STAGE%\dist\app-icon.jpg"
+  "%STAGE%\docs\USER_MANUAL_AR.html"
   "%STAGE%\windows\runtime\node.exe"
   "%STAGE%\windows\app-icon.ico"
   "%STAGE%\windows\CREATE_SHORTCUT.bat"
